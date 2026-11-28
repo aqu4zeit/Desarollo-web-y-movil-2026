@@ -1,5 +1,5 @@
-# Aroma & Café: solo el API Gateway (8000) y la pasarela de pago de prueba (9500)
-# publican un puerto. El resto vive en la red "privada" (internal: sin entrada ni
+# Aroma & Café: solo la pagina (5500), el API Gateway (8000) y la pasarela de pago
+# de prueba (9500) publican un puerto. El resto vive en la red "privada" (internal: sin entrada ni
 # salida fuera de Docker). Antes del primer "up" se ejecuta preparar.ps1, que
 # genera .env (ver .env.ejemplo) y carga Vault.
 
@@ -197,3 +197,23 @@ services:
       <<: *salud
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
     networks: [publica, privada]
+
+  # Pagina web (contenedor frontend): python -m http.server sirve solo los archivos del sitio
+  frontend:
+    image: python:3.11-slim
+    command: ["python", "-m", "http.server", "5500", "--directory", "/pagina"]
+    volumes:
+      - ../index.html:/pagina/index.html:ro
+      - ../mi-cuenta.html:/pagina/mi-cuenta.html:ro
+      - ../panel.html:/pagina/panel.html:ro
+      - ../favicon.svg:/pagina/favicon.svg:ro
+      - ../css:/pagina/css:ro
+      - ../js:/pagina/js:ro
+    ports:
+      - "5500:5500"
+    depends_on: [gateway]
+    restart: unless-stopped
+    healthcheck:
+      <<: *salud
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5500/')"]
+    networks: [publica]

@@ -15,8 +15,134 @@
 </head>
 <body>
 
-<!-- Mi cuenta -->
+<!-- Boton del menu (solo celular) -->
+<button type="button" class="btn btn-cafe btn-menu d-md-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar">
+    <i class="fa fa-bars"></i>
+</button>
 
+<div class="d-md-flex">
+
+        <!-- Barra lateral -->
+        <aside id="sidebar" class="offcanvas-md offcanvas-start sidebar">
+            <div class="sidebar-contenido">
+                <div class="d-flex justify-content-end">
+                    <button id="btnColapsar" type="button" class="btn-colapsar d-none d-md-flex" title="Cerrar barra">
+                        <i class="fa fa-chevron-left"></i>
+                    </button>
+                    <button type="button" class="btn-close btn-close-white d-md-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"></button>
+                </div>
+                <div class="marca">
+                    <h1 class="logo">Aroma<br><span class="logo-y">&amp;</span> Café</h1>
+                    <div class="logo-mini">A&amp;C</div>
+                </div>
+                <hr>
+                <ul class="nav flex-column">
+                    <li class="nav-item"><a class="nav-link" href="index.html" title="Inicio"><i class="fa fa-home fa-fw"></i><span>Inicio</span></a></li>
+                    <li class="nav-item"><a class="nav-link" href="index.html#menu" title="Menú"><i class="fa fa-coffee fa-fw"></i><span>Menú</span></a></li>
+                    <li class="nav-item"><a class="nav-link" href="index.html#contacto" title="Contacto"><i class="fa fa-envelope fa-fw"></i><span>Contacto</span></a></li>
+                </ul>
+                <hr>
+                <!-- Cuenta: se llena en comun.js segun la sesion -->
+                <ul id="navCuenta" class="nav flex-column"></ul>
+                <div class="info">
+                    <hr>
+                    <h2 class="h6 text-uppercase">Horario</h2>
+                    <p class="mb-1">Lun - Vie: 8:00 - 20:00</p>
+                    <p>Sáb - Dom: 9:00 - 20:00</p>
+                    <hr>
+                    <h2 class="h6 text-uppercase">Ubicación</h2>
+                    <p>Av. Siempreviva 123, Santiago</p>
+                </div>
+                <div class="redes">
+                    <a href="#"><i class="fa fa-instagram"></i></a>
+                    <a href="#"><i class="fa fa-facebook"></i></a>
+                    <a href="index.html#contacto"><i class="fa fa-envelope"></i></a>
+                    <a href="#"><i class="fa fa-twitter"></i></a>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Contenido principal -->
+        <main class="contenido flex-grow-1 p-4">
+
+            <section class="bloque p-4 mb-4">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <h2 class="h3 mb-0">Mi cuenta</h2>
+                    <span class="badge etiqueta-preliminar">Versión preliminar</span>
+                </div>
+                <p id="lblSaludo" class="mb-0">Cargando tu cuenta...</p>
+            </section>
+
+            <!-- Sin sesion de cliente -->
+            <section id="avisoCuenta" class="bloque p-4 mb-4 d-none">
+                <p id="txtAvisoCuenta"></p>
+                <a id="lnkAvisoCuenta" class="btn btn-cafe" href="index.html#ingresar">Ingresar</a>
+            </section>
+
+            <div id="contenidoCuenta" class="row g-4 d-none">
+
+                <!-- Mis pedidos -->
+                <div class="col-lg-7">
+                    <section class="bloque p-4 h-100">
+                        <h2 class="h4 mb-3">Mis pedidos</h2>
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>N°</th>
+                                        <th>Fecha</th>
+                                        <th>Total</th>
+                                        <th>Estado</th>
+                                        <th>Pago</th>
+                                        <th>Despacho</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td colspan="7" class="aviso-catalogo">Aquí aparecerán tus pedidos, con su boleta y la opción de anularlos.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Mis datos -->
+                <div class="col-lg-5">
+                    <section class="bloque p-4 h-100">
+                        <h2 class="h4 mb-3">Mis datos</h2>
+                        <fieldset disabled>
+                            <div class="form-floating mb-3">
+                                <input id="txtPerfilNombre" type="text" class="form-control" placeholder="Nombre">
+                                <label for="txtPerfilNombre">Nombre</label>
+                            </div>
+                            <div class="form-floating mb-3">
+                                <input id="txtPerfilTelefono" type="tel" class="form-control" placeholder="Teléfono">
+                                <label for="txtPerfilTelefono">Teléfono</label>
+                            </div>
+                            <div class="form-floating mb-3">
+                                <input id="txtPerfilDireccion" type="text" class="form-control" placeholder="Dirección">
+                                <label for="txtPerfilDireccion">Dirección</label>
+                            </div>
+                            <div class="form-floating mb-3">
+                                <input id="txtPerfilComuna" type="text" class="form-control" placeholder="Comuna">
+                                <label for="txtPerfilComuna">Comuna</label>
+                            </div>
+                            <div class="form-check mb-3">
+                                <input id="chkPerfilPromociones" type="checkbox" class="form-check-input">
+                                <label for="chkPerfilPromociones" class="form-check-label">Quiero recibir promociones de Aroma &amp; Café en mi correo</label>
+                            </div>
+                            <button type="button" class="btn btn-cafe w-100">Guardar cambios</button>
+                        </fieldset>
+                    </section>
+                </div>
+
+            </div>
+        </main>
+</div>
+
+<script src="js/comun.js"></script>
 <script src="js/mi-cuenta.js"></script>
 </body>
 </html>

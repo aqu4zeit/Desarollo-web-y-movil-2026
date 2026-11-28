@@ -15,8 +15,167 @@
 </head>
 <body>
 
-<!-- Panel del personal -->
+<!-- Boton del menu (solo celular) -->
+<button type="button" class="btn btn-cafe btn-menu d-md-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar">
+    <i class="fa fa-bars"></i>
+</button>
 
+<div class="d-md-flex">
+
+        <!-- Barra lateral -->
+        <aside id="sidebar" class="offcanvas-md offcanvas-start sidebar">
+            <div class="sidebar-contenido">
+                <div class="d-flex justify-content-end">
+                    <button id="btnColapsar" type="button" class="btn-colapsar d-none d-md-flex" title="Cerrar barra">
+                        <i class="fa fa-chevron-left"></i>
+                    </button>
+                    <button type="button" class="btn-close btn-close-white d-md-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"></button>
+                </div>
+                <div class="marca">
+                    <h1 class="logo">Aroma<br><span class="logo-y">&amp;</span> Café</h1>
+                    <div class="logo-mini">A&amp;C</div>
+                </div>
+                <hr>
+                <ul class="nav flex-column">
+                    <li class="nav-item"><a class="nav-link" href="index.html" title="Inicio"><i class="fa fa-home fa-fw"></i><span>Inicio</span></a></li>
+                    <li class="nav-item"><a class="nav-link" href="index.html#menu" title="Menú"><i class="fa fa-coffee fa-fw"></i><span>Menú</span></a></li>
+                </ul>
+                <hr>
+                <!-- Cuenta: se llena en comun.js segun la sesion -->
+                <ul id="navCuenta" class="nav flex-column"></ul>
+                <div class="info">
+                    <hr>
+                    <h2 class="h6 text-uppercase">Horario</h2>
+                    <p class="mb-1">Lun - Vie: 8:00 - 20:00</p>
+                    <p>Sáb - Dom: 9:00 - 20:00</p>
+                    <hr>
+                    <h2 class="h6 text-uppercase">Ubicación</h2>
+                    <p>Av. Siempreviva 123, Santiago</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Contenido principal -->
+        <main class="contenido flex-grow-1 p-4">
+
+            <section class="bloque p-4 mb-4">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <h2 class="h3 mb-0">Panel del personal</h2>
+                    <span class="badge etiqueta-preliminar">Versión preliminar</span>
+                </div>
+                <p id="lblSaludo" class="mb-0">Cargando tu sesión...</p>
+            </section>
+
+            <!-- Sin sesion de personal -->
+            <section id="avisoPanel" class="bloque p-4 mb-4 d-none">
+                <p id="txtAvisoPanel"></p>
+                <a id="lnkAvisoPanel" class="btn btn-cafe" href="index.html#ingresar">Ingresar</a>
+            </section>
+
+            <section id="contenidoPanel" class="bloque p-4 mb-4 d-none">
+                <!-- Pestañas: cada una indica que roles la ven -->
+                <div id="tabsPanel" class="nav d-flex flex-wrap gap-2 mb-4" role="tablist">
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabVentas" data-roles="cajero,admin">Ventas</button>
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabDespacho" data-roles="despacho,admin">Despacho</button>
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabReportes" data-roles="dueno,admin">Reportes</button>
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabProductos" data-roles="admin">Productos</button>
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabUsuarios" data-roles="admin">Usuarios</button>
+                </div>
+
+                <div class="tab-content">
+
+                    <!-- Cajero: pedidos del dia y cobro en el local -->
+                    <div id="tabVentas" class="tab-pane fade">
+                        <h3 class="h5 mb-3">Pedidos del día</h3>
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr><th>N°</th><th>Cliente</th><th>Total</th><th>Pago</th><th>Estado</th><th></th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="6" class="aviso-catalogo">Aquí el cajero verá los pedidos del día y podrá registrar pagos y emitir boletas.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Despacho: ordenes por entregar -->
+                    <div id="tabDespacho" class="tab-pane fade">
+                        <h3 class="h5 mb-3">Órdenes de despacho</h3>
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr><th>Orden</th><th>Pedido</th><th>Dirección</th><th>Estado</th><th></th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="5" class="aviso-catalogo">Aquí el despachador verá las órdenes y podrá marcarlas en camino o entregadas.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Dueno: resumen de ventas -->
+                    <div id="tabReportes" class="tab-pane fade">
+                        <h3 class="h5 mb-3">Resumen</h3>
+                        <div class="row g-3 mb-3">
+                            <div class="col-sm-4">
+                                <div class="card-menu rounded-3 p-3 h-100">
+                                    <p class="mb-1">Ventas del día</p>
+                                    <p class="precio h4 mb-0">—</p>
+                                </div>
+                            </div>
+                            <div class="col-sm-4">
+                                <div class="card-menu rounded-3 p-3 h-100">
+                                    <p class="mb-1">Pedidos</p>
+                                    <p class="precio h4 mb-0">—</p>
+                                </div>
+                            </div>
+                            <div class="col-sm-4">
+                                <div class="card-menu rounded-3 p-3 h-100">
+                                    <p class="mb-1">Producto más vendido</p>
+                                    <p class="precio h4 mb-0">—</p>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="aviso-catalogo mb-0">Aquí el dueño verá las ventas por día y por producto.</p>
+                    </div>
+
+                    <!-- Admin: productos y stock -->
+                    <div id="tabProductos" class="tab-pane fade">
+                        <h3 class="h5 mb-3">Productos</h3>
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Activo</th><th></th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="6" class="aviso-catalogo">Aquí el administrador podrá crear productos y cambiar su precio y stock.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Admin: usuarios del personal -->
+                    <div id="tabUsuarios" class="tab-pane fade">
+                        <h3 class="h5 mb-3">Usuarios</h3>
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr><th>Usuario</th><th>Roles</th><th>Activo</th><th></th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="4" class="aviso-catalogo">Aquí el administrador podrá crear cuentas del personal y asignar sus roles.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </main>
+</div>
+
+<script src="js/comun.js"></script>
 <script src="js/panel.js"></script>
 </body>
 </html>

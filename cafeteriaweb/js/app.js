@@ -1,39 +1,4 @@
-// ---- Conexion con el backend ----
-const API_URL = "http://localhost:8000";
-
-// Devuelve {status, message, data}; status 0 si el gateway no responde
-async function llamarApi(metodo, ruta, cuerpo) {
-    const opciones = { method: metodo, credentials: "include", headers: {} };
-    if (cuerpo !== undefined) {
-        opciones.headers["Content-Type"] = "application/json";
-        opciones.body = JSON.stringify(cuerpo);
-    }
-
-    let respuesta;
-    try {
-        respuesta = await fetch(API_URL + ruta, opciones);
-    } catch (error) {
-        console.log(metodo, ruta, "-> sin respuesta del gateway");
-        return { status: 0, message: "Sin conexión con el servidor", data: null };
-    }
-
-    const correlacion = respuesta.headers.get("X-Correlation-Id");
-    console.log(metodo, ruta, "->", respuesta.status, "correlacion:", correlacion);
-
-    let data = null;
-    try {
-        data = await respuesta.json();
-    } catch (error) {
-        data = null;
-    }
-    let message = "";
-    if (data && data.message) {
-        message = data.message;
-    } else if (data && typeof data.detail === "string") {
-        message = data.detail;
-    }
-    return { status: respuesta.status, message: message, data: data };
-}
+// La conexion con el backend (llamarApi) y la sesion estan en comun.js
 
 const galeria = [
     { "imagen": "https://images.unsplash.com/photo-1760175445000-0e01e193d1cd?w=600&q=80", "titulo": "Nuestro café" },
@@ -297,41 +262,6 @@ async function cargarCatalogo() {
 
 cargarCatalogo();
 
-// ---- Promociones ----
-const suscriptores = [];
-const txtCorreoPromo = document.getElementById("txtCorreoPromo");
-const msgPromo = document.getElementById("msgPromo");
-
-// El mensaje aparece y la caja crece de forma suave
-function mostrarMsgPromo(texto) {
-    animarAlto(msgPromo, () => {
-        msgPromo.innerText = texto;
-    });
-}
-
-// Misma regla de correo que el backend
-function correoValido(correo) {
-    return /^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$/.test(correo);
-}
-
-document.getElementById("btnSuscribir").addEventListener("click", () => {
-    const correo = txtCorreoPromo.value.trim();
-
-    if (!correoValido(correo)) {
-        mostrarMsgPromo("Ingresa un correo válido.");
-        return;
-    }
-    if (suscriptores.includes(correo)) {
-        mostrarMsgPromo("Ese correo ya está suscrito.");
-        return;
-    }
-
-    suscriptores.push(correo);
-    console.log("Suscriptores:", suscriptores);
-    mostrarMsgPromo("¡Listo! Te enviaremos nuestras promociones.");
-    txtCorreoPromo.value = "";
-});
-
 // ---- Contacto ----
 const msgContacto = document.getElementById("msgContacto");
 const btnEnviar = document.getElementById("btnEnviar");
@@ -416,26 +346,14 @@ btnEnviar.addEventListener("click", async () => {
     mostrarAlerta("danger", "El servicio de mensajes no está disponible en este momento. Intenta de nuevo en unos minutos.");
 });
 
-// ---- Barra lateral ----
-const sidebar = document.getElementById("sidebar");
-const btnColapsar = document.getElementById("btnColapsar");
-
-btnColapsar.addEventListener("click", () => {
-    sidebar.classList.toggle("colapsada");
-    if (sidebar.classList.contains("colapsada")) {
-        btnColapsar.setAttribute("title", "Abrir barra");
-    } else {
-        btnColapsar.setAttribute("title", "Cerrar barra");
-    }
-});
-
+// ---- Barra lateral (el boton para colapsarla esta en comun.js) ----
 // Marca la seccion visible (Gumshoe)
 const spy = new Gumshoe("#navSecciones a", {
     offset: () => window.innerHeight / 2
 });
 
 // Centra la seccion elegida y en celular cierra el panel
-document.querySelectorAll("#sidebar .nav-link").forEach((link) => {
+document.querySelectorAll("#navSecciones .nav-link").forEach((link) => {
     link.addEventListener("click", (e) => {
         e.preventDefault();
         const seccion = document.querySelector(link.getAttribute("href"));

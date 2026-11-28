@@ -2,9 +2,11 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -102,6 +104,9 @@ async def lifespan(app: FastAPI):
     client.close()
 
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+log = logging.getLogger("payments")
+
 app = FastAPI(
     title="Payments Service",
     description="Pagos, ventas de la caja web y boletas de Aroma & Café",
@@ -109,15 +114,33 @@ app = FastAPI(
 )
 
 
+# Id de correlacion de la solicitud (lo envia el gateway) para los registros
+CORRELACION = ContextVar("correlacion", default="-")
+
+
+@app.middleware("http")
+async def guardar_correlacion(request: Request, call_next):
+    CORRELACION.set(request.headers.get("x-correlation-id", "-")[:36])
+    return await call_next(request)
+
+
+def registro(mensaje, *datos):
+    log.info("%s " + mensaje, CORRELACION.get(), *datos)
+
+
 def verificar_servicio(*permitidos):
     def verificar(
         x_service_name: str = Header(default=""),
-        x_service_secret: str = Header(default="")
+        x_service_secret: str = Header(default=""),
+        x_correlation_id: str = Header(default="-")
     ):
+        corr = x_correlation_id[:36]
         esperado = SECRETOS.get(x_service_name)
         if (x_service_name not in permitidos or esperado is None
                 or not secrets.compare_digest(x_service_secret, esperado)):
+            log.info("%s secreto rechazado: origen=%s -> 403", corr, x_service_name or "-")
             raise HTTPException(status_code=403, detail="Solicitud no autorizada")
+        log.info("%s secreto verificado: origen=%s (tramos/%s-payments)", corr, x_service_name, x_service_name)
         return x_service_name
     return verificar
 

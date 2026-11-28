@@ -10,36 +10,37 @@ Página publicada: https://aqu4zeit.github.io/Desarollo-web-y-movil-2026/cafeter
 ```
 cafeteriaweb/
 ├── index.html      # página de inicio con todas las secciones
-├── mi-cuenta.html  # Mi cuenta del cliente (P08, incremento 7: archivo creado, pendiente)
-├── panel.html      # panel del personal (P09, incremento 8: archivo creado, pendiente)
+├── mi-cuenta.html  # Mi cuenta del cliente (P08, incremento 7: versión preliminar, solo diseño)
+├── panel.html      # panel del personal (P09, incremento 8: versión preliminar, solo diseño)
 ├── favicon.svg     # ícono de la pestaña (taza con la paleta de la página)
 ├── css/
 │   └── estilos.css # paleta (Propuesta 1, Semana 4) y estilos
 ├── js/
-│   ├── app.js       # conexión con el gateway, menú, filtro, formularios y animaciones
-│   ├── mi-cuenta.js # lógica de mi-cuenta.html (pendiente)
-│   └── panel.js     # lógica de panel.html (pendiente)
+│   ├── comun.js     # conexión con el gateway (llamarApi), sesión, barra lateral y ventana Ingresar / Crear cuenta
+│   ├── app.js       # menú, filtro, contacto y animaciones de la página de inicio
+│   ├── mi-cuenta.js # Mi cuenta: por ahora solo revisa la sesión
+│   └── panel.js     # panel: por ahora revisa la sesión y muestra las pestañas de cada rol
 ├── pruebas/        # criterios de aceptación de cada flujo en Gherkin (F00 a F08)
 └── backend/        # microservicios, gateways y Docker (ver backend/README.md)
 ```
 
 ## Cómo verla en local
 
-La página lee el menú y guarda los mensajes de contacto en el backend, así que primero hay que levantarlo
-(ver la sección Backend). Después, en la carpeta `cafeteriaweb`:
+Todo se levanta con Docker desde `backend/`, incluida la página (contenedor `frontend`, con `python -m http.server 5500`):
 
 ```
-py -m http.server 5500
+cd backend
+.\preparar.ps1
 ```
 
 y entrar a **http://localhost:5500**. Usar `localhost` y no `127.0.0.1`: el gateway solo autoriza (CORS) el origen
-`http://localhost:5500`. Abrir `index.html` con doble clic tampoco funciona, porque el navegador no deja que una
-página `file://` llame a la API.
+`http://localhost:5500`. Abrir `index.html` con doble clic no funciona, porque el navegador no deja que una página
+`file://` llame a la API.
 
 ## Backend
 
-El backend (Evaluación 2) se levanta desde `backend/` con `.\preparar.ps1` y responde en http://localhost:8000/api.
-Las instrucciones, los usuarios de prueba y las pruebas están en [backend/README.md](backend/README.md).
+El backend (Evaluación 2) responde en http://localhost:8000/api. Las instrucciones, los usuarios de prueba y las
+pruebas están en [backend/README.md](backend/README.md).
 
 ## Integración (Evaluación 3)
 
@@ -50,10 +51,36 @@ La página se conecta con el backend de a un flujo por vez. Cada flujo tiene sus
 | F00 Entorno | El gateway autoriza (CORS) a `http://localhost:5500` y expone el id de correlación | API Gateway | Integrado |
 | F01 Menú y destacados | Lee categorías y productos; muestra "Agotado", "cargando" y "no disponible" con botón Reintentar | API Gateway, inventory | Integrado |
 | F02 Contacto | Valida igual que el backend y guarda el mensaje; conserva lo escrito si el servicio falla | API Gateway, clients | Integrado |
-| F03 en adelante | Cuenta, sesión, promociones, pedido y pago, Mi cuenta, panel del personal | — | Pendiente |
+| F03 Crear cuenta | Pestaña "Crear cuenta" en la ventana Ingresar: valida igual que el backend (RUN, teléfono, fecha), envía el código al correo y lo verifica; "Enviar otro código" si venció | API Gateway, clients, auth, mensajería | Integrado |
+| F04 Ingresar y salir | Ventana "Ingresar" en la barra lateral; la sesión es la cookie HttpOnly del gateway (`/auth/me`) | API Gateway, auth | Integrado |
+| F05 Promociones | Casilla "Quiero recibir promociones" al crear la cuenta; en Mi cuenta se podrá cambiar | API Gateway, clients | Al crear la cuenta: integrado. En Mi cuenta: pendiente |
+| F06 Pedido y pago | Carrito, pedido y pago | API Gateway, orders, payments, inventory | Pendiente |
+| F07 Mi cuenta | Pedidos, boleta, anular y datos del cliente | API Gateway, GraphQL, clients | Versión preliminar (solo diseño) |
+| F08 Panel del personal | Pestañas según el rol: ventas, despacho, reportes, productos y usuarios | API Gateway, todos | Versión preliminar (solo diseño y pestañas por rol) |
 
-Cada solicitud de la página escribe en la consola del navegador la ruta, el código HTTP y el id de correlación; el
-mismo id aparece en el log del gateway (`docker compose logs gateway`).
+El servicio de mensajería es de prueba y no envía correos reales. El código para verificar una cuenta nueva se
+ve desde `backend/` con `.\ver-correos.ps1 correo@ejemplo.cl`.
+
+### Evidencia por contenedor
+
+Cada solicitud de la página escribe en la consola del navegador la ruta, el código HTTP y el id de correlación. Con
+ese id se sigue la misma solicitud en los logs (desde `backend/`):
+
+| Contenedor | Comando | Qué muestra |
+|---|---|---|
+| frontend | Pestaña **Red** del navegador; `docker compose logs frontend` | La página llama a `localhost:8000`; el contenedor registra cada archivo que entrega |
+| gateway | `docker compose logs gateway --no-log-prefix \| Select-String "ID"` | Valida la sesión con auth, adjunta el secreto de Vault y enruta al servicio |
+| auth | `docker compose logs auth --no-log-prefix \| Select-String "ID"` | Verifica el secreto del gateway y valida el token en MongoDB |
+| backend (p. ej. clients) | `docker compose logs clients --no-log-prefix \| Select-String "ID"` | Verifica el secreto del gateway (o lo rechaza con 403) y la operación en MongoDB |
+
+Los logs no muestran tokens, claves ni secretos: solo ids de usuario, roles, rutas y resultados.
+
+### Bitácora de la integración
+
+| Entrega | Qué se agregó o cambió |
+|---|---|
+| 23-11 (incrementos 0 a 2) | CORS en el gateway, menú y contacto conectados al backend, Gherkin de todos los flujos, páginas Mi cuenta y Panel vacías |
+| 28-11 (incrementos 3 y 4) | Contenedor `frontend` (Python `http.server`) y logs de evidencia en cada contenedor; crear cuenta, verificar el correo, ingresar y salir; aviso en el momento en los formularios; fecha DD/MM/AAAA; la caja "Recibe promociones" se reemplazó por la casilla al crear la cuenta; Mi cuenta y Panel en versión preliminar |
 
 La versión publicada en GitHub Pages no alcanza el backend local, así que ahí el menú muestra el aviso de "no
 disponible". La integración se prueba en local.
@@ -96,9 +123,19 @@ disponible". La integración se prueba en local.
 - **Tarjetas** que suben al pasar el mouse (Hover.css) y entran con zoom al aparecer (AOS).
 - **La caja cambia de alto suavemente** al filtrar. Técnica de [CSS-Tricks](https://css-tricks.com/using-css-transitions-auto-dimensions/): medir el alto antes y después del cambio y animar entre los dos.
 
-### Nosotros, Promociones y Contacto
+### Ingresar y Crear cuenta (Evaluación 3)
+- **Una sola ventana** con dos pestañas, "Ingresar" y "Crear cuenta" ([modal de Bootstrap](https://getbootstrap.com/docs/5.3/components/modal/)). Después de crear la cuenta pasa a "Verificar el correo"; si alguien intenta ingresar sin haber verificado, también lo lleva ahí.
+- **Aviso en el momento:** cada campo se revisa al pasar al siguiente y, si está mal, se marca en rojo con el motivo debajo; el aviso se actualiza mientras se corrige. Usa las clases de [validación de Bootstrap](https://getbootstrap.com/docs/5.3/forms/validation/#server-side) (`is-invalid` e `invalid-feedback`). Las reglas son las mismas del backend (RUN con dígito verificador, teléfono +569, clave de 8 caracteres).
+- **Fecha DD/MM/AAAA:** campo de texto donde las barras se ponen solas; se rechazan fechas que no existen (31/02) o futuras, y se envía al backend como AAAA-MM-DD.
+- **Promociones:** casilla al crear la cuenta, en vez de la caja "Recibe promociones" de la página de inicio.
+
+### Mi cuenta y Panel (versión preliminar)
+- **Solo diseño:** misma barra lateral que el inicio; tablas vacías con un texto que dice qué va a aparecer.
+- **Revisan la sesión:** sin sesión piden ingresar; un trabajador que abre Mi cuenta (o un cliente que abre el Panel) recibe un aviso.
+- **Panel por rol:** cada perfil ve solo sus pestañas ([pills de Bootstrap](https://getbootstrap.com/docs/5.3/components/navs-tabs/#javascript-behavior)): cajero → Ventas, despacho → Despacho, dueño → Reportes, admin → todas.
+
+### Nosotros y Contacto
 - **Nosotros** con foto al lado del texto (grilla de Bootstrap).
-- **Promociones** en una franja café oscuro, como en el boceto.
 - **Contacto** con [etiquetas flotantes de Bootstrap](https://getbootstrap.com/docs/5.3/forms/floating-labels/).
 
 ### Toda la página

@@ -1,14 +1,16 @@
 import hashlib
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from typing import List
 
 import httpx
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
@@ -91,6 +93,9 @@ async def lifespan(app: FastAPI):
     client.close()
 
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+log = logging.getLogger("auth")
+
 app = FastAPI(
     title="Authentication Service",
     description="Credenciales, sesiones e introspección de tokens de Aroma & Café",
@@ -98,15 +103,33 @@ app = FastAPI(
 )
 
 
+# Id de correlacion de la solicitud (lo envia el gateway) para los registros
+CORRELACION = ContextVar("correlacion", default="-")
+
+
+@app.middleware("http")
+async def guardar_correlacion(request: Request, call_next):
+    CORRELACION.set(request.headers.get("x-correlation-id", "-")[:36])
+    return await call_next(request)
+
+
+def registro(mensaje, *datos):
+    log.info("%s " + mensaje, CORRELACION.get(), *datos)
+
+
 def verificar_servicio(*permitidos):
     def verificar(
         x_service_name: str = Header(default=""),
-        x_service_secret: str = Header(default="")
+        x_service_secret: str = Header(default=""),
+        x_correlation_id: str = Header(default="-")
     ):
+        corr = x_correlation_id[:36]
         esperado = SECRETOS.get(x_service_name)
         if (x_service_name not in permitidos or esperado is None
                 or not secrets.compare_digest(x_service_secret, esperado)):
+            log.info("%s secreto rechazado: origen=%s -> 403", corr, x_service_name or "-")
             raise HTTPException(status_code=403, detail="Solicitud no autorizada")
+        log.info("%s secreto verificado: origen=%s (tramos/%s-auth)", corr, x_service_name, x_service_name)
         return x_service_name
     return verificar
 
@@ -180,13 +203,16 @@ async def login(request: LoginRequest, origen=Depends(verificar_servicio("gatewa
     user = await db.usuarios.find_one({"username": request.username.lower()})
     # Mismo mensaje si el usuario no existe o la clave es incorrecta
     if user is None:
+        registro("login rechazado: usuario no existe (mongo usuarios.find_one) -> 401")
         raise HTTPException(status_code=401, detail="Credenciales incorrectas")
     try:
         hasher.verify(user["password_hash"], request.password)
     except VerifyMismatchError:
+        registro("login rechazado: clave incorrecta user=%s -> 401", user["_id"])
         raise HTTPException(status_code=401, detail="Credenciales incorrectas")
     # Un cliente sin verificar su correo o una cuenta dada de baja no ingresa
     if not user["activo"]:
+        registro("login rechazado: cuenta no verificada o desactivada user=%s -> 403", user["_id"])
         raise HTTPException(status_code=403, detail="Cuenta no verificada o desactivada.")
 
     access_token = secrets.token_urlsafe(32)
@@ -198,6 +224,8 @@ async def login(request: LoginRequest, origen=Depends(verificar_servicio("gatewa
         "roles": user["roles"],
         "expires_at": expiration
     })
+    registro("login correcto user=%s roles=%s (mongo sesiones.insert_one, vence en %d min)",
+             user["_id"], ",".join(user["roles"]), TOKEN_LIFETIME_MINUTES)
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -209,10 +237,15 @@ async def login(request: LoginRequest, origen=Depends(verificar_servicio("gatewa
 async def introspect(request: IntrospectionRequest, origen=Depends(verificar_servicio("gateway"))):
     session = await db.sesiones.find_one({"_id": hash_token(request.token)})
     if session is None:
+        registro("introspect: token no existe o fue revocado (mongo sesiones.find_one) -> active=false")
         return {"active": False}
     if datetime.now(timezone.utc) > session["expires_at"]:
         await db.sesiones.delete_one({"_id": session["_id"]})
+        registro("introspect: token vencido user=%s, sesion borrada (mongo sesiones.delete_one) -> active=false",
+                 session["user_id"])
         return {"active": False}
+    registro("introspect: token valido user=%s roles=%s (mongo sesiones.find_one) -> active=true",
+             session["user_id"], ",".join(session["roles"]))
     return {
         "active": True,
         "user_id": session["user_id"],
@@ -224,7 +257,8 @@ async def introspect(request: IntrospectionRequest, origen=Depends(verificar_ser
 
 @app.post("/logout", tags=["sesion"])
 async def logout(request: IntrospectionRequest, origen=Depends(verificar_servicio("gateway"))):
-    await db.sesiones.delete_one({"_id": hash_token(request.token)})
+    resultado = await db.sesiones.delete_one({"_id": hash_token(request.token)})
+    registro("logout: sesion revocada (mongo sesiones.delete_one, %d borrada)", resultado.deleted_count)
     return {"message": "Sesión finalizada"}
 
 

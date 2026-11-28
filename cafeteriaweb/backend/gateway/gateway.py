@@ -138,6 +138,7 @@ async def get_gateway_secrets():
         raise HTTPException(status_code=500, detail="No fue posible acceder a Vault")
     CACHE_SECRETOS["valores"] = valores
     CACHE_SECRETOS["hasta"] = time.monotonic() + CACHE_SEGUNDOS
+    log.info("vault: secretos tramos/gateway-* leidos de Vault (%d servicios, cache %ds)", len(valores), CACHE_SEGUNDOS)
     return valores
 
 
@@ -208,6 +209,7 @@ app.add_middleware(
 async def llamar_servicio(servicio, metodo, ruta, request: Request, json=None, content=None,
                           params=None, usuario=None):
     secretos = await get_gateway_secrets()
+    log.info("%s vault: adjunta el secreto tramos/gateway-%s para %s %s", request.state.correlacion, servicio, metodo, ruta)
     # Se arma una cabecera nueva: nunca se reenvian X-Authenticated-* ni
     # X-Service-* que vengan del navegador.
     headers = {
@@ -248,13 +250,17 @@ def leer_token(request: Request, credentials: Optional[HTTPAuthorizationCredenti
 async def introspeccion(request: Request, token: Optional[str]):
     if not token:
         return None
+    corr = request.state.correlacion
+    log.info("%s auth: valida la sesion con el Auth Service (POST /introspect)", corr)
     response = await llamar_servicio("auth", "POST", "/introspect", request, json={"token": token})
     if response.status_code != 200:
         raise HTTPException(status_code=503, detail="Servicio de autenticación no disponible")
     identity = response.json()
     if not identity.get("active", False):
+        log.info("%s auth: sesion no valida (token vencido o revocado)", corr)
         return None
     request.state.usuario = identity["user_id"]
+    log.info("%s auth: sesion valida user=%s roles=%s", corr, identity["user_id"], ",".join(identity["roles"]))
     return identity
 
 
@@ -329,20 +335,27 @@ async def proxy(path: str, request: Request, credentials=Depends(security)):
     ruta, parametros = buscar_ruta(request.method, request.url.path)
     token = leer_token(request, credentials)
 
+    corr = request.state.correlacion
     if ruta.roles is PUBLICA:
         # Ruta publica: si hay sesion se propaga la identidad, si no, se atiende igual
+        log.info("%s autorizacion: %s %s es publica", corr, request.method, ruta.publica)
         usuario = await introspeccion(request, token) if token else None
     else:
         usuario = await introspeccion(request, token)
         if usuario is None:
+            log.info("%s autorizacion: rechazada, sin sesion valida -> 401", corr)
             raise HTTPException(status_code=401, detail="No existe sesión válida, token inválido o expirado")
         if ruta.roles and not any(rol in usuario["roles"] for rol in ruta.roles):
+            log.info("%s autorizacion: rechazada, %s exige %s -> 403", corr, ruta.publica, ",".join(ruta.roles))
             raise HTTPException(status_code=403, detail="El usuario no tiene permisos para esta operación")
+        log.info("%s autorizacion: permitida (%s)", corr, ",".join(ruta.roles) if ruta.roles else "con sesion")
 
     interna = ruta.interna.format(**parametros)
     body = await request.body()
+    log.info("%s enruta: %s %s -> %s %s %s", corr, request.method, request.url.path, ruta.servicio, request.method, interna)
     upstream = await llamar_servicio(ruta.servicio, request.method, interna, request,
                                      content=body, params=request.query_params, usuario=usuario)
+    log.info("%s respuesta de %s: %d", corr, ruta.servicio, upstream.status_code)
 
     response_headers = {}
     if "content-type" in upstream.headers:

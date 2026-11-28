@@ -1,14 +1,16 @@
 import hashlib
+import logging
 import os
 import re
 import secrets
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta, timezone
 from typing import List, Literal, Optional
 
 import httpx
 from bson import ObjectId
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, field_validator
 
@@ -88,6 +90,9 @@ async def lifespan(app: FastAPI):
     client.close()
 
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+log = logging.getLogger("clients")
+
 app = FastAPI(
     title="Clients Service",
     description="Registro y perfil de clientes, promociones y contacto de Aroma & Café",
@@ -95,15 +100,33 @@ app = FastAPI(
 )
 
 
+# Id de correlacion de la solicitud (lo envia el gateway) para los registros
+CORRELACION = ContextVar("correlacion", default="-")
+
+
+@app.middleware("http")
+async def guardar_correlacion(request: Request, call_next):
+    CORRELACION.set(request.headers.get("x-correlation-id", "-")[:36])
+    return await call_next(request)
+
+
+def registro(mensaje, *datos):
+    log.info("%s " + mensaje, CORRELACION.get(), *datos)
+
+
 def verificar_servicio(*permitidos):
     def verificar(
         x_service_name: str = Header(default=""),
-        x_service_secret: str = Header(default="")
+        x_service_secret: str = Header(default=""),
+        x_correlation_id: str = Header(default="-")
     ):
+        corr = x_correlation_id[:36]
         esperado = SECRETOS.get(x_service_name)
         if (x_service_name not in permitidos or esperado is None
                 or not secrets.compare_digest(x_service_secret, esperado)):
+            log.info("%s secreto rechazado: origen=%s -> 403", corr, x_service_name or "-")
             raise HTTPException(status_code=403, detail="Solicitud no autorizada")
+        log.info("%s secreto verificado: origen=%s (tramos/%s-clients)", corr, x_service_name, x_service_name)
         return x_service_name
     return verificar
 
@@ -304,6 +327,7 @@ async def registrar(datos: ClienteRegistro):
         "verificado": False
     })
     res = await db.clientes.insert_one(perfil)
+    registro("registro: cliente %s creado sin verificar (mongo clientes.insert_one)", res.inserted_id)
     await enviar_codigo(correo)
     return {"id": str(res.inserted_id), "message": "Cliente registrado. Revise su correo para verificar la cuenta."}
 
@@ -330,6 +354,7 @@ async def verificar_correo(datos: VerificarIn, origen=Depends(verificar_servicio
         raise error
     if not secrets.compare_digest(hash_codigo(datos.codigo), doc["codigo_hash"]):
         await db.clientes.update_one({"_id": doc["_id"]}, {"$inc": {"codigo_intentos": 1}})
+        registro("verificar: codigo incorrecto cliente %s (mongo clientes.update_one intentos+1)", doc["_id"])
         raise error
 
     r = await llamar("auth", AUTH_SERVICE_URL, "POST", f"/usuarios/{doc['user_id']}/activar")
@@ -339,6 +364,7 @@ async def verificar_correo(datos: VerificarIn, origen=Depends(verificar_servicio
         {"_id": doc["_id"]},
         {"$set": {"verificado": True}, "$unset": {"codigo_hash": "", "codigo_expira": "", "codigo_intentos": ""}}
     )
+    registro("verificar: cliente %s verificado (mongo clientes.update_one verificado=true)", doc["_id"])
     return {"message": "Correo verificado. Ya puede ingresar."}
 
 
@@ -356,6 +382,7 @@ async def mi_perfil(origen=Depends(verificar_servicio("gateway")), usuario=Depen
     doc = await db.clientes.find_one({"user_id": usuario["user_id"]})
     if not doc:
         raise HTTPException(404, "Perfil no encontrado")
+    registro("perfil: lee los datos de user=%s (mongo clientes.find_one)", usuario["user_id"])
     return doc_to_clienteout(doc)
 
 
@@ -370,6 +397,8 @@ async def actualizar_mi_perfil(
     res = await db.clientes.update_one({"user_id": usuario["user_id"]}, {"$set": datos.model_dump()})
     if res.matched_count == 0:
         raise HTTPException(404, "Perfil no encontrado")
+    registro("perfil: datos de user=%s actualizados (mongo clientes.update_one, %d modificado)",
+             usuario["user_id"], res.modified_count)
     return doc_to_clienteout(await db.clientes.find_one({"user_id": usuario["user_id"]}))
 
 
@@ -384,6 +413,8 @@ async def suscribir_promociones(
     res = await db.clientes.update_one({"user_id": usuario["user_id"]}, {"$set": datos.model_dump()})
     if res.matched_count == 0:
         raise HTTPException(404, "Perfil no encontrado")
+    registro("promociones: user=%s promociones=%s (mongo clientes.update_one, %d modificado)",
+             usuario["user_id"], datos.promociones, res.modified_count)
     return doc_to_clienteout(await db.clientes.find_one({"user_id": usuario["user_id"]}))
 
 
@@ -460,7 +491,8 @@ async def resumen_cliente(user_id: str, origen=Depends(verificar_servicio("order
 # Formulario de contacto de la web (publico)
 @app.post("/contacto", status_code=201, tags=["contacto"])
 async def enviar_contacto(datos: ContactoIn, origen=Depends(verificar_servicio("gateway"))):
-    await db.contacto.insert_one(dict(datos.model_dump(), fecha=datetime.now(timezone.utc), leido=False))
+    res = await db.contacto.insert_one(dict(datos.model_dump(), fecha=datetime.now(timezone.utc), leido=False))
+    registro("contacto: mensaje %s guardado (mongo contacto.insert_one)", res.inserted_id)
     return {"message": "Mensaje recibido. Te responderemos pronto."}
 
 
@@ -478,4 +510,5 @@ async def listar_contacto(
             "id": str(doc["_id"]), "nombre": doc["nombre"], "correo": doc["correo"],
             "mensaje": doc["mensaje"], "fecha": doc["fecha"].isoformat(), "leido": doc["leido"]
         })
+    registro("contacto: %d mensajes leidos (mongo contacto.find)", len(mensajes))
     return mensajes

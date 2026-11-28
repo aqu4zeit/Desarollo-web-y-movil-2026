@@ -123,11 +123,11 @@ Guardar-Env
 
 # 5. Servicios
 Write-Host "Construyendo y levantando los servicios..."
-docker compose up -d --build --force-recreate auth inventory clients mensajeria orders payments despacho graphql proveedor_pago gateway
+docker compose up -d --build --force-recreate auth inventory clients mensajeria orders payments despacho graphql proveedor_pago gateway frontend
 if ($LASTEXITCODE -ne 0) { throw "No fue posible levantar los servicios" }
 
 Write-Host ""
-Write-Host "Listo: http://localhost:8000  (pasarela de pago de prueba: http://localhost:9500)"
+Write-Host "Listo: pagina http://localhost:5500  API http://localhost:8000  (pasarela de pago de prueba: http://localhost:9500)"
 Write-Host "Usuarios de prueba:"
 Write-Host "  admin@aroma.cl     $($clavesPrueba.clave_admin)"
 Write-Host "  dueno@aroma.cl     $($clavesPrueba.clave_dueno)"
