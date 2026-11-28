@@ -46,6 +46,9 @@
                     <li class="nav-item"><a class="nav-link" href="#galeria" title="Galería"><i class="fa fa-picture-o fa-fw"></i><span>Galería</span></a></li>
                     <li class="nav-item"><a class="nav-link" href="#contacto" title="Contacto"><i class="fa fa-envelope fa-fw"></i><span>Contacto</span></a></li>
                 </ul>
+                <hr>
+                <!-- Cuenta: se llena en comun.js segun la sesion -->
+                <ul id="navCuenta" class="nav flex-column"></ul>
                 <div class="info">
                     <hr>
                     <h2 class="h6 text-uppercase">Horario</h2>
@@ -134,22 +137,6 @@
                 </div>
             </section>
 
-            <!-- Promociones -->
-            <section class="bloque bloque-oscuro p-4 mb-4">
-                <div class="row align-items-center g-3">
-                    <div class="col-md-5">
-                        <h2 class="h4 mb-0">Recibe promociones</h2>
-                    </div>
-                    <div class="col-md-7">
-                        <div class="input-group">
-                            <input id="txtCorreoPromo" type="email" class="form-control" placeholder="tucorreo@gmail.com">
-                            <button id="btnSuscribir" type="button" class="btn btn-cafe"><i class="fa fa-plus"></i></button>
-                        </div>
-                        <div id="msgPromo" class="form-text"></div>
-                    </div>
-                </div>
-            </section>
-
             <!-- Contacto -->
             <section id="contacto" class="bloque p-4 mb-4">
                 <h2 class="h3 mb-3">Contacto</h2>
@@ -181,6 +168,142 @@
 
             <footer class="text-center small py-3">Aroma &amp; Café · 2026</footer>
         </main>
+</div>
+
+<!-- Ventana Ingresar / Crear cuenta -->
+<div class="modal fade" id="modalIngresar">
+    <div id="dialogoIngresar" class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="d-flex gap-2">
+                    <button id="tabIngresar" type="button" class="btn btn-sm btn-categoria active">Ingresar</button>
+                    <button id="tabRegistro" type="button" class="btn btn-sm btn-categoria">Crear cuenta</button>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+
+                <!-- Ingresar -->
+                <div id="panelIngresar">
+                    <div class="form-floating mb-3">
+                        <input id="txtUsuario" type="email" class="form-control" placeholder="Correo" maxlength="120" autocomplete="username">
+                        <label for="txtUsuario">Correo</label>
+                    </div>
+                    <div class="form-floating mb-3">
+                        <input id="txtClave" type="password" class="form-control" placeholder="Clave" maxlength="128" autocomplete="current-password">
+                        <label for="txtClave">Clave</label>
+                    </div>
+                    <div id="msgIngresar" class="mb-3"></div>
+                    <button id="btnIngresar" type="button" class="btn btn-cafe w-100">Ingresar</button>
+                </div>
+
+                <!-- Crear cuenta -->
+                <div id="panelRegistro" class="d-none">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input id="txtRegNombre" type="text" class="form-control" placeholder="Nombre" maxlength="100" autocomplete="name">
+                                <label for="txtRegNombre">Nombre completo</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input id="txtRegRun" type="text" class="form-control" placeholder="RUN" maxlength="10">
+                                <label for="txtRegRun">RUN (12345678-9)</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input id="txtRegFecha" type="text" class="form-control" placeholder="DD/MM/AAAA" maxlength="10" inputmode="numeric">
+                                <label for="txtRegFecha">Fecha de nacimiento (DD/MM/AAAA)</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <select id="selRegSexo" class="form-select">
+                                    <option value="">Elige una opción</option>
+                                    <option value="femenino">Femenino</option>
+                                    <option value="masculino">Masculino</option>
+                                    <option value="otro">Otro</option>
+                                    <option value="prefiero_no_decir">Prefiero no decir</option>
+                                </select>
+                                <label for="selRegSexo">Sexo</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input id="txtRegCorreo" type="email" class="form-control" placeholder="Correo" maxlength="120" autocomplete="email">
+                                <label for="txtRegCorreo">Correo</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input id="txtRegTelefono" type="tel" class="form-control" placeholder="Teléfono" maxlength="12" value="+569">
+                                <label for="txtRegTelefono">Teléfono (+569XXXXXXXX)</label>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-floating">
+                                <input id="txtRegDireccion" type="text" class="form-control" placeholder="Dirección" maxlength="150" autocomplete="street-address">
+                                <label for="txtRegDireccion">Dirección</label>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-floating">
+                                <input id="txtRegComuna" type="text" class="form-control" placeholder="Comuna" maxlength="60">
+                                <label for="txtRegComuna">Comuna</label>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-floating">
+                                <input id="txtRegProvincia" type="text" class="form-control" placeholder="Provincia" maxlength="60">
+                                <label for="txtRegProvincia">Provincia</label>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-floating">
+                                <input id="txtRegRegion" type="text" class="form-control" placeholder="Región" maxlength="60">
+                                <label for="txtRegRegion">Región</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input id="txtRegClave" type="password" class="form-control" placeholder="Clave" maxlength="128" autocomplete="new-password">
+                                <label for="txtRegClave">Clave (mínimo 8)</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input id="txtRegClave2" type="password" class="form-control" placeholder="Repetir clave" maxlength="128" autocomplete="new-password">
+                                <label for="txtRegClave2">Repetir clave</label>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input id="chkPromociones" type="checkbox" class="form-check-input">
+                                <label for="chkPromociones" class="form-check-label">Quiero recibir promociones de Aroma &amp; Café en mi correo</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="msgRegistro" class="my-3"></div>
+                    <button id="btnCrearCuenta" type="button" class="btn btn-cafe w-100">Crear cuenta</button>
+                </div>
+
+                <!-- Verificar el correo -->
+                <div id="panelVerificar" class="d-none">
+                    <p>Te enviamos un código de 6 dígitos a <strong id="lblCorreoVerificar"></strong>.</p>
+                    <div class="form-floating mb-3">
+                        <input id="txtCodigo" type="text" class="form-control" placeholder="Código" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+                        <label for="txtCodigo">Código</label>
+                    </div>
+                    <div id="msgVerificar" class="mb-3"></div>
+                    <button id="btnVerificar" type="button" class="btn btn-cafe w-100 mb-2">Verificar</button>
+                    <button id="btnReenviar" type="button" class="btn btn-link w-100 enlace-cafe">Enviar otro código</button>
+                </div>
+
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Modal proceso -->
@@ -236,6 +359,7 @@
 
 <script src="https://cdn.jsdelivr.net/gh/cferdinandi/gumshoe@5.1.1/dist/gumshoe.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/aos/2.3.4/aos.js"></script>
+<script src="js/comun.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

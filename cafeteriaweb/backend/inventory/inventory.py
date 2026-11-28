@@ -1,11 +1,13 @@
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from typing import List, Optional
 
 import httpx
 from bson import ObjectId
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
@@ -85,6 +87,9 @@ async def lifespan(app: FastAPI):
     client.close()
 
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+log = logging.getLogger("inventory")
+
 app = FastAPI(
     title="Inventory Service",
     description="Productos, categorías, precios y stock de Aroma & Café",
@@ -92,16 +97,34 @@ app = FastAPI(
 )
 
 
+# Id de correlacion de la solicitud (lo envia el gateway) para los registros
+CORRELACION = ContextVar("correlacion", default="-")
+
+
+@app.middleware("http")
+async def guardar_correlacion(request: Request, call_next):
+    CORRELACION.set(request.headers.get("x-correlation-id", "-")[:36])
+    return await call_next(request)
+
+
+def registro(mensaje, *datos):
+    log.info("%s " + mensaje, CORRELACION.get(), *datos)
+
+
 # Seguridad: el servicio solo acepta llamadas de los servicios autorizados
 def verificar_servicio(*permitidos):
     def verificar(
         x_service_name: str = Header(default=""),
-        x_service_secret: str = Header(default="")
+        x_service_secret: str = Header(default=""),
+        x_correlation_id: str = Header(default="-")
     ):
+        corr = x_correlation_id[:36]
         esperado = SECRETOS.get(x_service_name)
         if (x_service_name not in permitidos or esperado is None
                 or not secrets.compare_digest(x_service_secret, esperado)):
+            log.info("%s secreto rechazado: origen=%s -> 403", corr, x_service_name or "-")
             raise HTTPException(status_code=403, detail="Solicitud no autorizada")
+        log.info("%s secreto verificado: origen=%s (tramos/%s-inventory)", corr, x_service_name, x_service_name)
         return x_service_name
     return verificar
 
@@ -190,6 +213,7 @@ async def listar_categorias(origen=Depends(verificar_servicio("gateway", "graphq
     categorias = []
     async for doc in db.categorias.find().sort("_id", 1):
         categorias.append(Categoria(id=doc["_id"], nombre=doc["nombre"]))
+    registro("catalogo: %d categorias leidas (mongo categorias.find)", len(categorias))
     return categorias
 
 
@@ -218,6 +242,7 @@ async def listar_productos(
     productos: List[ProductoOut] = []
     async for doc in cursor:
         productos.append(doc_to_productoout(doc))
+    registro("catalogo: %d productos leidos (mongo productos.find)", len(productos))
     return productos
 
 
@@ -242,6 +267,7 @@ async def crear_producto(
     if not await db.categorias.find_one({"_id": producto.categoria_id}):
         raise HTTPException(422, "Categoria inexistente")
     res = await db.productos.insert_one(producto.model_dump())
+    registro("mantenedor: producto %s creado (mongo productos.insert_one)", res.inserted_id)
     doc = await db.productos.find_one({"_id": res.inserted_id})
     return doc_to_productoout(doc)
 
@@ -262,6 +288,7 @@ async def actualizar_producto(
     )
     if res.matched_count == 0:
         raise HTTPException(404, "Producto no encontrado")
+    registro("mantenedor: producto %s actualizado (mongo productos.update_one)", producto_id)
     doc = await db.productos.find_one({"_id": object_id(producto_id)})
     return doc_to_productoout(doc)
 
@@ -282,6 +309,8 @@ async def actualizar_stock(
     )
     if res.matched_count == 0:
         raise HTTPException(404, "Producto no encontrado")
+    registro("stock: producto %s stock=%d activo=%s (mongo productos.update_one)",
+             producto_id, datos.stock, datos.activo)
     doc = await db.productos.find_one({"_id": object_id(producto_id)})
     return doc_to_productoout(doc)
 

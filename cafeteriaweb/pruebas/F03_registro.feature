@@ -40,3 +40,13 @@ Característica: F03 Crear cuenta y verificar el correo
     Dado que el servicio de clientes está detenido
     Cuando presiona "Crear cuenta"
     Entonces ve que el registro no está disponible y conserva sus datos
+
+  Escenario: CA03-9 Aviso en el momento
+    Dado que el visitante escribió un dato inválido en un campo
+    Cuando pasa al campo siguiente
+    Entonces ese campo se marca en rojo con el motivo, sin esperar a enviar el formulario
+
+  Escenario: CA03-10 Fecha de nacimiento
+    Dado que el visitante escribe los números de su fecha
+    Cuando termina de escribirla
+    Entonces queda como DD/MM/AAAA y se rechaza una fecha que no existe o es futura

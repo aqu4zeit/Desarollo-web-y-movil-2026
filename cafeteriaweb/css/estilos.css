@@ -284,25 +284,12 @@ h1, h2, h3, h4, h5,
     stroke: var(--beige-claro);
 }
 
-/* Caja oscura (Promociones) */
-.bloque-oscuro {
-    background-color: var(--cafe-oscuro);
-    border-color: var(--cafe-oscuro);
-    color: var(--cafe-muy-claro);
-}
-
-.bloque-oscuro .form-text {
-    color: var(--beige-claro);
-}
-
 /* Boton en caramelo sobre fondo oscuro */
-.inicio-foto .btn-cafe,
-.bloque-oscuro .btn-cafe {
+.inicio-foto .btn-cafe {
     background-color: var(--caramelo);
 }
 
-.inicio-foto .btn-cafe:hover,
-.bloque-oscuro .btn-cafe:hover {
+.inicio-foto .btn-cafe:hover {
     background-color: var(--beige-claro);
     color: var(--cafe-oscuro);
 }
@@ -686,4 +673,29 @@ h1, h2, h3, h4, h5,
     .vapor-linea {
         opacity: 1;
     }
+}
+
+/* Ventana Ingresar / Crear cuenta */
+.form-select:focus {
+    border-color: var(--caramelo);
+    box-shadow: 0 0 0 0.25rem rgba(166, 123, 77, 0.25);
+}
+
+.form-check-input:checked {
+    background-color: var(--cafe-oscuro);
+    border-color: var(--cafe-oscuro);
+}
+
+.enlace-cafe {
+    color: var(--cafe-oscuro);
+}
+
+.enlace-cafe:hover {
+    color: var(--caramelo);
+}
+
+/* Paginas Mi cuenta y Panel */
+.etiqueta-preliminar {
+    background-color: var(--beige-claro);
+    color: var(--marron-cacao);
 }

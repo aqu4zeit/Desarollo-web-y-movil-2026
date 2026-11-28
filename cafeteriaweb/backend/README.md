@@ -66,7 +66,8 @@ Vault corre en modo desarrollo (en memoria): si su contenedor se reinicia, se vu
 
 ## Conexión con el frontend
 
-La página se sirve aparte (`py -m http.server 5500` en `cafeteriaweb`) y llama al gateway con `fetch`. Como página
+La página corre en su propio contenedor (`frontend`, `python -m http.server` en el puerto 5500, solo con los archivos del sitio) y
+llama al gateway con `fetch`. Como página
 (`localhost:5500`) y gateway (`localhost:8000`) son orígenes distintos, el gateway tiene `CORSMiddleware`:
 
 - Autoriza solo el origen `FRONTEND_ORIGEN` (por defecto `http://localhost:5500`), con credenciales para que viaje

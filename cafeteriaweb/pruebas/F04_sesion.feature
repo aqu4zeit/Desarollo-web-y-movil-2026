@@ -4,7 +4,7 @@ Característica: F04 Ingresar y salir
   Escenario: CA04-1 Ingreso de un cliente
     Dado que el cliente tiene una cuenta verificada
     Cuando ingresa con su correo y clave
-    Entonces ve su nombre y "Mi cuenta" en la barra lateral
+    Entonces ve "Mi cuenta" y "Salir" en la barra lateral
 
   Escenario: CA04-2 Ingreso de un trabajador
     Dado que el cajero tiene una cuenta
@@ -40,3 +40,8 @@ Característica: F04 Ingresar y salir
     Dado que pasaron más de 15 minutos desde el ingreso
     Cuando el cliente hace una acción que necesita sesión
     Entonces se le pide ingresar de nuevo
+
+  Escenario: CA04-9 Aviso en el momento
+    Dado que el cliente escribió un correo mal formado
+    Cuando pasa al campo de la clave
+    Entonces el correo se marca en rojo con el motivo
