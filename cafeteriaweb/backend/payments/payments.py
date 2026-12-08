@@ -27,7 +27,7 @@ URLS = {
 }
 PROVEEDOR_URL = os.getenv("PROVEEDOR_URL", "http://127.0.0.1:9500")
 # A donde vuelve el navegador despues de pagar
-URL_RETORNO = os.getenv("URL_RETORNO", "http://localhost:8000/api/pedidos/mios")
+URL_RETORNO = os.getenv("URL_RETORNO", "https://localhost:5500/mi-cuenta.html")
 
 LLAMADORES = ["gateway", "orders", "graphql"]
 DESTINOS = ["orders", "mensajeria"]
@@ -163,7 +163,8 @@ async def llamar(destino, metodo, ruta, json=None):
         async with httpx.AsyncClient(timeout=5.0) as cliente_http:
             return await cliente_http.request(
                 metodo, f"{URLS[destino]}{ruta}", json=json,
-                headers={"X-Service-Name": "payments", "X-Service-Secret": SALIENTES[destino]}
+                headers={"X-Service-Name": "payments", "X-Service-Secret": SALIENTES[destino],
+                         "X-Correlation-Id": CORRELACION.get()}
             )
     except httpx.RequestError:
         raise HTTPException(503, f"Servicio {destino} no disponible")
@@ -322,6 +323,7 @@ async def iniciar_pago(datos: PagoIn, origen=Depends(verificar_servicio("gateway
     # Si ya hay un intento abierto se reutiliza (evita cobrar dos veces)
     abierto = await db.pagos.find_one({"pedido_id": pedido["id"], "estado": "iniciado"})
     if abierto:
+        registro("pago: se reutiliza %s, ya abierto para el pedido %s", abierto["_id"], pedido["id"])
         return doc_to_pagoout(abierto)
 
     pago_id = "PAG-" + secrets.token_hex(5).upper()
@@ -338,6 +340,8 @@ async def iniciar_pago(datos: PagoIn, origen=Depends(verificar_servicio("gateway
         "pedido_notificado": False, "creado": datetime.now(timezone.utc),
     }
     await db.pagos.insert_one(pago)
+    registro("pago: %s iniciado pedido=%s monto=%d (mongo pagos.insert_one), se envia a la pasarela",
+             pago_id, pedido["id"], pedido["total"])
     return doc_to_pagoout(pago)
 
 
@@ -361,6 +365,7 @@ async def notificacion(
     cuerpo = await request.body()
     esperada = hmac.new(PROVEEDOR["clave_firma"].encode(), cuerpo, hashlib.sha256).hexdigest()
     if not secrets.compare_digest(x_firma, esperada):
+        registro("aviso de la pasarela rechazado: firma invalida -> 401")
         raise HTTPException(401, "Firma invalida")
     evento = json.loads(cuerpo)
     fecha = datetime.fromisoformat(evento["fecha"])
@@ -381,10 +386,12 @@ async def notificacion(
         # Si el primer intento quedo a medias, se completa sin repetir la venta
         if pago["estado"] == "aprobado" and not pago["pedido_notificado"]:
             await confirmar_en_orders(pago)
+        registro("aviso de la pasarela repetido para %s, no se procesa otra vez", pago["_id"])
         return {"resultado": "duplicado"}
 
     if evento["estado"] == "rechazado":
         await db.pagos.update_one({"_id": pago["_id"], "estado": "iniciado"}, {"$set": {"estado": "rechazado"}})
+        registro("aviso de la pasarela: pago %s rechazado, el pedido sigue pendiente (mongo pagos.update_one)", pago["_id"])
         return {"resultado": "rechazado"}
     if evento["estado"] != "aprobado":
         return {"resultado": "ignorado"}
@@ -396,6 +403,7 @@ async def notificacion(
     if pago is None:
         return {"resultado": "sin cambios"}
     boleta = await confirmar_en_orders(pago)
+    registro("aviso de la pasarela: pago %s aprobado, boleta %d (mongo pagos, boletas y ventas)", pago["_id"], boleta["_id"])
     return {"resultado": "aprobado", "folio": boleta["_id"]}
 
 
@@ -416,6 +424,7 @@ async def reenviar_boleta(folio: int, origen=Depends(verificar_servicio("gateway
     if not boleta:
         raise HTTPException(404, "Boleta no encontrada")
     await enviar_boleta(boleta)
+    registro("boleta %d reenviada por %s (mensajeria /enviar)", folio, usuario["user_id"])
     return {"message": f"Boleta {folio} reenviada a {boleta['cliente']['correo']}"}
 
 

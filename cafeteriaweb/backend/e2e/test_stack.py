@@ -2,12 +2,13 @@
 # Ejecutar desde backend/:  python -m pytest e2e/test_stack.py -q
 import json
 import random
+import subprocess
 import time
 
 import httpx
 import pytest
 
-from conftest import (BASE, compose, correos, en_red_privada, esperar_estado, ingresar, leer_env, pagar_en_pasarela,
+from conftest import (BASE, CARPETA, compose, correos, en_red_privada, esperar_estado, ingresar, leer_env, pagar_en_pasarela,
                       run_valido)
 
 # Datos que comparten las pruebas (se ejecutan en orden)
@@ -53,6 +54,38 @@ print(json.dumps([httpx.request(m, u, headers=cabeceras, json={}).status_code fo
     assert json.loads(en_red_privada(codigo)) == [403] * 7
 
 
+# A. HTTPS: la pagina y el gateway solo atienden conexiones cifradas
+@pytest.mark.parametrize("puerto", [5500, 8000])
+def test_solo_https(puerto):
+    assert httpx.get(f"https://localhost:{puerto}/").status_code in (200, 404)
+    with pytest.raises(httpx.TransportError):
+        httpx.get(f"http://localhost:{puerto}/", timeout=2.0)
+
+
+# A. Vault: cada servicio solo lee su configuracion y sus tramos (minimo privilegio)
+def vault_como(token, *args):
+    r = subprocess.run(["docker", "compose", "exec", "-T", "-e", "VAULT_ADDR=http://127.0.0.1:8200",
+                        "-e", f"VAULT_TOKEN={token}", "vault", "vault", *args],
+                       cwd=CARPETA, capture_output=True, text=True, encoding="utf-8")
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def test_vault_minimo_privilegio():
+    token = leer_env()["ORDERS_VAULT_TOKEN"]
+    esperado = {
+        "secret/data/servicios/orders": "read",
+        "secret/data/tramos/orders-inventory": "read",
+        "secret/data/servicios/payments": "deny",
+        "secret/data/tramos/gateway-auth": "deny",
+        "sys/policies/acl/orders": "deny",
+    }
+    assert {ruta: vault_como(token, "token", "capabilities", ruta)[1] for ruta in esperado} == esperado
+    codigo, salida = vault_como(token, "kv", "get", "secret/servicios/payments")
+    assert codigo != 0 and "permission denied" in salida
+    codigo, salida = vault_como(token, "kv", "put", "secret/servicios/intruso", "clave=valor")
+    assert codigo != 0 and "permission denied" in salida
+
+
 # B. Login incorrecto
 def test_login_incorrecto():
     r = httpx.post(f"{BASE}/auth/login", json={"username": "camila@aroma.cl", "password": "incorrecta"})
@@ -60,10 +93,12 @@ def test_login_incorrecto():
     assert "set-cookie" not in r.headers
 
 
-# C. Login con cookie HttpOnly y sesion activa
+# C. Login con cookie HttpOnly, Secure y SameSite=Strict, y sesion activa
 def test_login_crea_cookie_httponly_y_sesion(camila):
     cookie = [c for c in camila.cookies.jar if c.name == "session_token"][0]
     assert cookie.has_nonstandard_attr("HttpOnly")
+    assert cookie.secure
+    assert cookie.get_nonstandard_attr("SameSite").lower() == "strict"
     me = camila.get("/auth/me").json()
     assert me["username"] == "camila@aroma.cl" and me["roles"] == ["cliente"]
 
@@ -74,6 +109,33 @@ def test_roles(camila, admin):
     assert admin.get("/api/usuarios").status_code == 200
     falsa = httpx.get(f"{BASE}/api/usuarios", headers={"X-Authenticated-User": "USR-0001", "X-Authenticated-Roles": "admin"})
     assert falsa.status_code == 401
+
+
+# Permisos del personal: el cajero cambia stock y lee mensajes; el dueño mira despacho
+def test_permisos_del_personal(cajero, dueno):
+    p = httpx.get(f"{BASE}/api/productos").json()[0]
+    stock = cajero.patch(f"/api/productos/{p['id']}/stock", json={"stock": p["stock"], "activo": True})
+    assert stock.status_code == 200
+    assert cajero.put(f"/api/productos/{p['id']}", json={}).status_code == 403
+    assert cajero.get("/api/contacto").status_code == 200
+    assert cajero.get("/api/despacho/ordenes").status_code == 403
+    assert cajero.get("/api/usuarios").status_code == 403
+    assert dueno.get("/api/despacho/ordenes").status_code == 200
+    assert dueno.patch("/api/despacho/ordenes/PED-0000/estado", json={"estado": "en_preparacion"}).status_code == 403
+    assert dueno.post("/api/boletas/1/reenviar").status_code == 403
+    assert dueno.get("/api/contacto").status_code == 200
+
+
+# Contacto: un visitante escribe y el cajero le responde por correo
+def test_responder_mensaje_de_contacto(cajero):
+    correo = f"visita{random.randint(10000, 99999)}@gmail.com"
+    datos = {"nombre": "Visita Prueba", "correo": correo, "mensaje": "¿Abren los feriados?"}
+    assert httpx.post(f"{BASE}/api/contacto", json=datos).status_code == 201
+    mensaje = next(m for m in cajero.get("/api/contacto").json() if m["correo"] == correo)
+    r = cajero.post(f"/api/contacto/{mensaje['id']}/responder", json={"respuesta": "Sí, de 9:00 a 20:00."})
+    assert r.status_code == 200
+    assert any("Sí, de 9:00 a 20:00." in m["cuerpo"] for m in correos(correo))
+    assert httpx.post(f"{BASE}/api/contacto/{mensaje['id']}/responder", json={"respuesta": "Hola hola"}).status_code == 401
 
 
 # Compra completa: el servidor calcula el precio, el pago confirma, sale la boleta
@@ -166,10 +228,14 @@ def test_stock_insuficiente_y_cobertura(cliente_nuevo, productos):
     assert cliente_nuevo.post("/api/pedidos", json={"items": [{"producto_id": latte, "cantidad": 50}]}).status_code == 409
     perfil = cliente_nuevo.get("/api/clientes/me").json()
     datos = {k: perfil[k] for k in ("nombre", "direccion", "comuna", "provincia", "region", "telefono")}
-    cliente_nuevo.put("/api/clientes/me", json=dict(datos, comuna="Puente Alto"))
-    r = cliente_nuevo.post("/api/pedidos", json={"items": [{"producto_id": latte, "cantidad": 1}]})
+    # Radio de 3 km: Independencia (unos 2 km) se acepta; Providencia (unos 3,7 km) y Puente Alto no
+    rechazos = {}
+    for comuna in ("Providencia", "Puente Alto"):
+        cliente_nuevo.put("/api/clientes/me", json=dict(datos, comuna=comuna))
+        rechazos[comuna] = cliente_nuevo.post("/api/pedidos", json={"items": [{"producto_id": latte, "cantidad": 1}]})
     cliente_nuevo.put("/api/clientes/me", json=datos)
-    assert r.status_code == 422 and "No hay despacho" in r.json()["detail"]
+    for comuna, r in rechazos.items():
+        assert r.status_code == 422 and f"No hay despacho a {comuna}: queda a" in r.json()["detail"], r.text
 
 
 # GraphQL: agregacion, autorizacion por operacion y por campo, y limite de costo

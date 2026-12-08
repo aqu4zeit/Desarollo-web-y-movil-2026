@@ -150,7 +150,8 @@ async def llamar(destino, url, metodo, ruta, json=None):
         async with httpx.AsyncClient(timeout=5.0) as cliente_http:
             return await cliente_http.request(
                 metodo, f"{url}{ruta}", json=json,
-                headers={"X-Service-Name": "clients", "X-Service-Secret": SALIENTES[destino]}
+                headers={"X-Service-Name": "clients", "X-Service-Secret": SALIENTES[destino],
+                         "X-Correlation-Id": CORRELACION.get()}
             )
     except httpx.RequestError:
         raise HTTPException(503, f"Servicio {destino} no disponible")
@@ -247,6 +248,10 @@ class ContactoIn(BaseModel):
     nombre: str = Field(min_length=3, max_length=100)
     correo: str = Field(max_length=120, pattern=CORREO_REGEX)
     mensaje: str = Field(min_length=5, max_length=1000)
+
+
+class RespuestaIn(BaseModel):
+    respuesta: str = Field(min_length=5, max_length=2000)
 
 
 def doc_to_clienteout(doc) -> ClienteOut:
@@ -503,12 +508,43 @@ async def listar_contacto(
     origen=Depends(verificar_servicio("gateway")),
     usuario=Depends(identidad)
 ):
-    exigir_rol(usuario, "admin")
+    exigir_rol(usuario, "admin", "dueno", "cajero")
     mensajes = []
     async for doc in db.contacto.find().sort("fecha", -1).skip(skip).limit(limit):
         mensajes.append({
             "id": str(doc["_id"]), "nombre": doc["nombre"], "correo": doc["correo"],
-            "mensaje": doc["mensaje"], "fecha": doc["fecha"].isoformat(), "leido": doc["leido"]
+            "mensaje": doc["mensaje"], "fecha": doc["fecha"].isoformat(), "leido": doc["leido"],
+            "respondido": doc["respondido"].isoformat() if doc.get("respondido") else None
         })
     registro("contacto: %d mensajes leidos (mongo contacto.find)", len(mensajes))
     return mensajes
+
+
+# El personal responde un mensaje de contacto al correo de quien lo escribio
+@app.post("/contacto/{mensaje_id}/responder", tags=["contacto"])
+async def responder_contacto(
+    mensaje_id: str,
+    datos: RespuestaIn,
+    origen=Depends(verificar_servicio("gateway")),
+    usuario=Depends(identidad)
+):
+    exigir_rol(usuario, "admin", "dueno", "cajero")
+    if not ObjectId.is_valid(mensaje_id):
+        raise HTTPException(404, "Mensaje no encontrado")
+    doc = await db.contacto.find_one({"_id": ObjectId(mensaje_id)})
+    if not doc:
+        raise HTTPException(404, "Mensaje no encontrado")
+    r = await llamar("mensajeria", MENSAJERIA_URL, "POST", "/enviar", {
+        "para": doc["correo"],
+        "asunto": "Aroma & Café: respuesta a tu mensaje",
+        "cuerpo": f"Hola {doc['nombre']}:\n\n{datos.respuesta}\n\nTu mensaje:\n{doc['mensaje']}"
+    })
+    if r.status_code != 202:
+        raise HTTPException(502, "No fue posible enviar la respuesta")
+    respondido = datetime.now(timezone.utc)
+    await db.contacto.update_one(
+        {"_id": doc["_id"]},
+        {"$set": {"leido": True, "respondido": respondido, "respondido_por": usuario["user_id"]}}
+    )
+    registro("contacto: mensaje %s respondido por %s (mongo contacto.update_one)", mensaje_id, usuario["user_id"])
+    return {"message": "Respuesta enviada.", "respondido": respondido.isoformat()}

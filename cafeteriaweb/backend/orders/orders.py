@@ -168,7 +168,8 @@ async def llamar(destino, metodo, ruta, json=None, params=None):
         async with httpx.AsyncClient(timeout=5.0) as cliente_http:
             return await cliente_http.request(
                 metodo, f"{URLS[destino]}{ruta}", json=json, params=params,
-                headers={"X-Service-Name": "orders", "X-Service-Secret": SALIENTES[destino]}
+                headers={"X-Service-Name": "orders", "X-Service-Secret": SALIENTES[destino],
+                         "X-Correlation-Id": CORRELACION.get()}
             )
     except httpx.RequestError:
         raise HTTPException(503, f"Servicio {destino} no disponible")
@@ -316,6 +317,7 @@ async def crear_pedido(
     if idempotency_key:
         existente = await db.pedidos.find_one({"user_id": usuario["user_id"], "clave_idempotencia": idempotency_key})
         if existente:
+            registro("pedido: clave repetida, se devuelve %s sin crear otro", existente["_id"])
             return doc_to_pedidoout(existente)
 
     # RF 4: solo clientes registrados y verificados
@@ -324,12 +326,21 @@ async def crear_pedido(
         raise HTTPException(403, "El cliente no está registrado o no verificó su correo")
     cliente = r.json()
 
-    # Despacho gratuito solo dentro del radio de cobertura
+    # Despacho gratuito solo dentro del radio de 3 km (lo calcula despacho)
     r = await llamar("despacho", "GET", "/cobertura", params={"comuna": cliente["comuna"]})
     if r.status_code != 200:
         raise HTTPException(502, "No fue posible validar la cobertura de despacho")
-    if not r.json()["cubierta"]:
-        raise HTTPException(422, f"No hay despacho a {cliente['comuna']}.")
+    cobertura = r.json()
+    if not cobertura["cubierta"]:
+        registro("pedido rechazado: %s fuera del radio de despacho -> 422", cliente["comuna"])
+        radio = f"{cobertura.get('radio_km', 3):g}".replace(".", ",")
+        if cobertura.get("distancia_km") is None:
+            detalle = f"No hay despacho a {cliente['comuna']}: el despacho llega hasta {radio} km del local."
+        else:
+            km = f"{cobertura['distancia_km']:g}".replace(".", ",")
+            detalle = (f"No hay despacho a {cliente['comuna']}: queda a {km} km del local "
+                       f"y el despacho llega hasta {radio} km.")
+        raise HTTPException(422, detalle)
 
     pedido_id = "PED-" + secrets.token_hex(4).upper()
     r = await llamar("inventory", "POST", "/reservas", json={
@@ -337,6 +348,7 @@ async def crear_pedido(
         "items": [{"producto_id": i.producto_id, "cantidad": i.cantidad} for i in datos.items]
     })
     if r.status_code == 409:
+        registro("pedido rechazado: stock insuficiente -> 409")
         raise HTTPException(409, "No hay stock suficiente para uno o más productos")
     if r.status_code != 201:
         raise HTTPException(502, "No fue posible reservar el stock")
@@ -361,6 +373,8 @@ async def crear_pedido(
         await llamar("inventory", "POST", f"/reservas/{pedido_id}/liberar")
         return doc_to_pedidoout(await db.pedidos.find_one(
             {"user_id": usuario["user_id"], "clave_idempotencia": idempotency_key}))
+    registro("pedido: %s creado user=%s total=%d pendiente_pago (mongo pedidos.insert_one)",
+             pedido_id, usuario["user_id"], pedido["total"])
     return doc_to_pedidoout(pedido)
 
 
@@ -431,7 +445,11 @@ async def anular_pedido(
     es_admin = "admin" in usuario["roles"]
     if not es_admin and pedido["user_id"] != usuario["user_id"]:
         raise HTTPException(404, "Pedido no encontrado")
-    return doc_to_pedidoout(await anular(pedido, datos.motivo, usuario["user_id"]))
+    estado_antes = pedido["estado"]
+    pedido = await anular(pedido, datos.motivo, usuario["user_id"])
+    registro("pedido: %s anulado (estaba %s) por %s, stock devuelto (mongo pedidos.find_one_and_update)",
+             pedido_id, estado_antes, usuario["user_id"])
+    return doc_to_pedidoout(pedido)
 
 
 # Uso interno
@@ -445,6 +463,7 @@ async def marcar_pagado(pedido_id: str, datos: PagadoIn, origen=Depends(verifica
     if not (pedido["estado"] == "pagado" and pedido.get("pago_id") == datos.pago_id):
         pedido = await cambiar_estado(pedido, "pagado", "payments",
                                       {"pago_id": datos.pago_id, "folio_boleta": datos.folio_boleta})
+        registro("pedido: %s pagado, boleta %d (mongo pedidos.find_one_and_update)", pedido_id, datos.folio_boleta)
     # Orden de despacho para el encargado (RF 13)
     r = await llamar("despacho", "POST", "/ordenes", json={
         "pedido_id": pedido["_id"],

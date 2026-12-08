@@ -296,6 +296,7 @@ async def crear_usuario(
         await db.usuarios.insert_one(nuevo)
     except DuplicateKeyError:
         raise HTTPException(409, "El usuario ya existe")
+    registro("usuarios: %s creado roles=%s activo=%s (mongo usuarios.insert_one)", nuevo["_id"], nuevo["roles"], nuevo["activo"])
     return doc_to_usuarioout(nuevo)
 
 
@@ -315,6 +316,8 @@ async def actualizar_usuario(
         raise HTTPException(404, "Usuario no encontrado")
     # Un cambio de perfil o una baja cierra las sesiones abiertas de ese usuario
     await db.sesiones.delete_many({"user_id": user_id})
+    registro("usuarios: %s actualizado roles=%s activo=%s, sus sesiones se cierran (mongo usuarios.update_one)",
+             user_id, datos.roles, datos.activo)
     return doc_to_usuarioout(await db.usuarios.find_one({"_id": user_id}))
 
 

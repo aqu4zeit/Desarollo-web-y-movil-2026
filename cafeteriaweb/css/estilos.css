@@ -650,6 +650,27 @@ h1, h2, h3, h4, h5,
     color: var(--cafe-muy-claro);
 }
 
+/* Caja del menu: 2 filas y el resto con scroll (alto en ajustarCajaMenu, app.js) */
+#contenedorMenu {
+    position: relative;
+    overflow-y: auto;
+    scrollbar-color: var(--marron-cacao) transparent;
+}
+
+/* Tabla de usuarios del panel: filas del mismo alto, tengan o no el boton Editar */
+#tablaUsuarios td {
+    height: 3.25rem;
+    vertical-align: middle;
+}
+
+#tablaUsuarios .fila-grupo td {
+    height: auto;
+    padding-top: 1rem;
+    color: var(--marron-cacao);
+    font-weight: 700;
+    font-size: 0.9rem;
+}
+
 /* Avisos del catalogo */
 .aviso-catalogo {
     color: var(--marron-cacao);
@@ -694,8 +715,12 @@ h1, h2, h3, h4, h5,
     color: var(--caramelo);
 }
 
-/* Paginas Mi cuenta y Panel */
-.etiqueta-preliminar {
-    background-color: var(--beige-claro);
-    color: var(--marron-cacao);
+/* Carrito */
+.etiqueta-carrito {
+    background-color: var(--caramelo);
+    color: var(--blanco-calido);
+}
+
+.ancho-subtotal {
+    min-width: 4.5rem;
 }

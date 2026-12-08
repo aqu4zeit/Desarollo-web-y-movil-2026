@@ -66,10 +66,7 @@
         <main class="contenido flex-grow-1 p-4">
 
             <section class="bloque p-4 mb-4">
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <h2 class="h3 mb-0">Mi cuenta</h2>
-                    <span class="badge etiqueta-preliminar">Versión preliminar</span>
-                </div>
+                <h2 class="h3 mb-2">Mi cuenta</h2>
                 <p id="lblSaludo" class="mb-0">Cargando tu cuenta...</p>
             </section>
 
@@ -79,12 +76,20 @@
                 <a id="lnkAvisoCuenta" class="btn btn-cafe" href="index.html#ingresar">Ingresar</a>
             </section>
 
+            <!-- Resultado del pago: la pasarela vuelve a esta pagina con ?pedido= -->
+            <section id="resultadoPago" class="bloque p-4 mb-4 d-none">
+                <h2 class="h4 mb-3">Tu pedido</h2>
+                <div id="msgPago"></div>
+                <button id="btnPagarAhora" type="button" class="btn btn-cafe mt-3 d-none">Pagar ahora</button>
+            </section>
+
             <div id="contenidoCuenta" class="row g-4 d-none">
 
                 <!-- Mis pedidos -->
-                <div class="col-lg-7">
+                <div class="col-12">
                     <section class="bloque p-4 h-100">
                         <h2 class="h4 mb-3">Mis pedidos</h2>
+                        <div id="msgPedidos"></div>
                         <div class="table-responsive">
                             <table class="table align-middle">
                                 <thead>
@@ -98,9 +103,9 @@
                                         <th></th>
                                     </tr>
                                 </thead>
-                                <tbody>
+                                <tbody id="tablaPedidos">
                                     <tr>
-                                        <td colspan="7" class="aviso-catalogo">Aquí aparecerán tus pedidos, con su boleta y la opción de anularlos.</td>
+                                        <td colspan="7" class="aviso-catalogo">Cargando tus pedidos...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -109,31 +114,58 @@
                 </div>
 
                 <!-- Mis datos -->
-                <div class="col-lg-5">
+                <div class="col-12">
                     <section class="bloque p-4 h-100">
                         <h2 class="h4 mb-3">Mis datos</h2>
-                        <fieldset disabled>
-                            <div class="form-floating mb-3">
-                                <input id="txtPerfilNombre" type="text" class="form-control" placeholder="Nombre">
-                                <label for="txtPerfilNombre">Nombre</label>
+                        <p id="lblCorreoRun" class="small mb-3"></p>
+                        <fieldset id="formPerfil" disabled>
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <div class="form-floating">
+                                        <input id="txtPerfilNombre" type="text" class="form-control" placeholder="Nombre" maxlength="100">
+                                        <label for="txtPerfilNombre">Nombre</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-floating">
+                                        <input id="txtPerfilTelefono" type="tel" class="form-control" placeholder="Teléfono" maxlength="12">
+                                        <label for="txtPerfilTelefono">Teléfono (+569XXXXXXXX)</label>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="form-floating mb-3">
-                                <input id="txtPerfilTelefono" type="tel" class="form-control" placeholder="Teléfono">
-                                <label for="txtPerfilTelefono">Teléfono</label>
-                            </div>
-                            <div class="form-floating mb-3">
-                                <input id="txtPerfilDireccion" type="text" class="form-control" placeholder="Dirección">
+                            <div class="form-floating mb-2">
+                                <input id="txtPerfilDireccion" type="text" class="form-control" placeholder="Dirección" maxlength="150">
                                 <label for="txtPerfilDireccion">Dirección</label>
                             </div>
-                            <div class="form-floating mb-3">
-                                <input id="txtPerfilComuna" type="text" class="form-control" placeholder="Comuna">
-                                <label for="txtPerfilComuna">Comuna</label>
+                            <div class="row g-2 mb-3">
+                                <!-- Región, provincia y comuna: cada lista se filtra con la anterior (js/territorio.js) -->
+                                <div class="col-sm-4">
+                                    <div class="form-floating">
+                                        <select id="selPerfilRegion" class="form-select"></select>
+                                        <label for="selPerfilRegion">Región</label>
+                                    </div>
+                                </div>
+                                <div class="col-sm-4">
+                                    <div class="form-floating">
+                                        <select id="selPerfilProvincia" class="form-select"></select>
+                                        <label for="selPerfilProvincia">Provincia</label>
+                                    </div>
+                                </div>
+                                <div class="col-sm-4">
+                                    <div class="form-floating">
+                                        <select id="selPerfilComuna" class="form-select"></select>
+                                        <label for="selPerfilComuna">Comuna</label>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="form-check mb-3">
+                            <div id="msgPerfil" class="mb-3"></div>
+                            <button id="btnGuardarPerfil" type="button" class="btn btn-cafe">Guardar cambios</button>
+                            <hr>
+                            <div class="form-check">
                                 <input id="chkPerfilPromociones" type="checkbox" class="form-check-input">
                                 <label for="chkPerfilPromociones" class="form-check-label">Quiero recibir promociones de Aroma &amp; Café en mi correo</label>
                             </div>
-                            <button type="button" class="btn btn-cafe w-100">Guardar cambios</button>
+                            <div id="msgPromociones" class="mt-2"></div>
                         </fieldset>
                     </section>
                 </div>
@@ -142,6 +174,41 @@
         </main>
 </div>
 
+<!-- Ventana Boleta -->
+<div class="modal fade" id="modalBoleta">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="tituloBoleta" class="modal-title h5">Boleta</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div id="cuerpoBoleta" class="modal-body"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Ventana Anular pedido -->
+<div class="modal fade" id="modalAnular">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="tituloAnular" class="modal-title h5">Anular pedido</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p id="txtAnular"></p>
+                <div class="form-floating mb-3">
+                    <textarea id="txtMotivo" class="form-control campo-mensaje" placeholder="Motivo" maxlength="300"></textarea>
+                    <label for="txtMotivo">Motivo de la anulación</label>
+                </div>
+                <div id="msgAnular" class="mb-3"></div>
+                <button id="btnAnular" type="button" class="btn btn-cafe w-100">Anular pedido</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="js/territorio.js"></script>
 <script src="js/comun.js"></script>
 <script src="js/mi-cuenta.js"></script>
 </body>

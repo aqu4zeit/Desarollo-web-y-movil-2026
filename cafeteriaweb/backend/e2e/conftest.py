@@ -1,6 +1,7 @@
 # Ayudas para las pruebas de integracion contra el sistema levantado con
 # preparar.ps1 (guia de autenticacion: pytest e2e/test_stack.py -q).
 import json
+import os
 import pathlib
 import random
 import re
@@ -10,8 +11,10 @@ import time
 import httpx
 import pytest
 
-BASE = "http://localhost:8000"
+BASE = "https://localhost:8000"
 CARPETA = pathlib.Path(__file__).resolve().parent.parent
+# El gateway responde por HTTPS con el certificado de la CA local que emite preparar.ps1
+os.environ["SSL_CERT_FILE"] = str(CARPETA / "certs" / "ca.crt")
 
 # Usuarios de prueba que crea preparar.ps1
 CLAVES = {
@@ -19,6 +22,7 @@ CLAVES = {
     "admin@aroma.cl": "Admin2026!",
     "despacho@aroma.cl": "Despacho2026!",
     "dueno@aroma.cl": "Dueno2026!",
+    "cajero@aroma.cl": "Cajero2026!",
 }
 
 
@@ -107,6 +111,11 @@ def dueno():
 
 
 @pytest.fixture(scope="session")
+def cajero():
+    return ingresar("cajero@aroma.cl")
+
+
+@pytest.fixture(scope="session")
 def productos():
     lista = httpx.get(f"{BASE}/api/productos").json()
     return {p["nombre"]: p for p in lista}
@@ -119,7 +128,7 @@ def cliente_nuevo():
     datos = {
         "run": run_valido(), "nombre": "Cliente de Prueba", "correo": correo, "password": "Prueba2026!",
         "telefono": "+56944444444", "fecha_nacimiento": "1999-09-09", "sexo": "otro",
-        "direccion": "Av. Providencia 1200", "comuna": "Providencia", "provincia": "Santiago",
+        "direccion": "Av. Independencia 1200", "comuna": "Independencia", "provincia": "Santiago",
         "region": "Metropolitana",
     }
     r = httpx.post(f"{BASE}/api/clientes/registro", json=datos)

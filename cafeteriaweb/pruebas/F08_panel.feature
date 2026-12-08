@@ -42,7 +42,7 @@ Característica: F08 Panel del personal
     Entonces ve el total vendido y los productos más vendidos
 
   Escenario: CA08-9 Administrar productos
-    Dado que el administrador ingresó
+    Dado que el administrador o el dueño ingresó
     Cuando agrega un producto con stock 0
     Entonces aparece en el menú como "Agotado"
 
@@ -52,6 +52,21 @@ Característica: F08 Panel del personal
     Entonces ese usuario puede ingresar al panel
 
   Escenario: CA08-11 Ver mensajes de contacto
-    Dado que el administrador ingresó
+    Dado que el administrador, el dueño o el cajero ingresó
     Cuando abre Mensajes
     Entonces ve los mensajes del formulario de contacto
+
+  Escenario: CA08-12 El cajero actualiza el stock
+    Dado que el cajero ingresó
+    Cuando edita un producto
+    Entonces solo puede cambiar el stock y si está activo
+
+  Escenario: CA08-13 El dueño mira el despacho
+    Dado que el dueño ingresó
+    Cuando abre Despacho
+    Entonces ve las órdenes e imprime, pero no cambia su estado
+
+  Escenario: CA08-14 Responder un mensaje de contacto
+    Dado que hay un mensaje de contacto sin responder
+    Cuando el personal escribe la respuesta y la envía
+    Entonces la respuesta llega al correo de quien escribió y el mensaje queda como "Respondido"

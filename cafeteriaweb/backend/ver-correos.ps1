@@ -1,5 +1,5 @@
 # Muestra los correos que "llegaron" a una casilla en la API de mensajeria de prueba
-# (codigo de verificacion, boletas). Uso: .\ver-correos.ps1 camila@aroma.cl
+# (codigo de verificacion, boletas, respuestas de contacto). Uso: .\ver-correos.ps1 camila@aroma.cl
 param([Parameter(Mandatory = $true)][string]$Correo)
 
 Set-Location $PSScriptRoot

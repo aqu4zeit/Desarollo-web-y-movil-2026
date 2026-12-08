@@ -22,7 +22,9 @@ import httpx
 
 CARPETA = pathlib.Path(__file__).resolve().parent.parent
 
-BASE = "http://localhost:8000"
+BASE = "https://localhost:8000"
+# El gateway responde por HTTPS con el certificado de la CA local que emite preparar.ps1
+os.environ["SSL_CERT_FILE"] = str(CARPETA / "certs" / "ca.crt")
 CONSULTA = "{ misPedidos(primeros: 10) { id estado total items { nombre cantidad } pago { estado } despacho { estado } } }"
 
 
@@ -135,7 +137,7 @@ def informe(medidor, duracion, usuarios, segundos, recursos):
         "",
         f"- Entorno: {platform.system()} {platform.release()}, {os.cpu_count()} CPU lógicas, Docker Desktop; "
         "un proceso uvicorn por servicio, una instancia de MongoDB 8.0.",
-        f"- Usuarios virtuales concurrentes: {usuarios}, duración: {segundos} s, todo por el API Gateway (localhost:8000).",
+        f"- Usuarios virtuales concurrentes: {usuarios}, duración: {segundos} s, todo por el API Gateway (https://localhost:8000).",
         f"- Total: {total} solicitudes en {duracion:.1f} s → **{total / duracion:.1f} solicitudes/s**.",
         f"- Errores: {errores} ({100 * errores / max(total, 1):.2f} %). p95 global: **{percentil(todos, 95):.0f} ms**.",
         "",

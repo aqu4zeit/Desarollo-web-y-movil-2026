@@ -62,11 +62,19 @@ def estado(cliente, cuerpo, roles="despacho"):
     return cliente.patch("/ordenes/PED-1/estado", json=cuerpo, headers=cabeceras("gateway", roles))
 
 
-def test_cobertura_por_comuna(cliente):
-    def cubierta(comuna):
-        return cliente.get("/cobertura", params={"comuna": comuna}, headers=cabeceras("orders")).json()["cubierta"]
-    assert cubierta("Santiago") and cubierta("ÑUÑOA") and cubierta("Estación  Central")
-    assert not cubierta("Maipú") and not cubierta("Puente Alto")
+def test_cobertura_por_radio_de_3_km(cliente):
+    def consultar(comuna):
+        return cliente.get("/cobertura", params={"comuna": comuna}, headers=cabeceras("orders")).json()
+    # Dentro del radio: el local esta en Santiago e Independencia queda a unos 2 km
+    assert consultar("Santiago")["cubierta"] and consultar("santiago")["distancia_km"] == 0
+    dentro = consultar("INDEPENDENCIA")
+    assert dentro["cubierta"] and dentro["distancia_km"] <= 3
+    # Fuera del radio, aunque sea vecina (Providencia queda a unos 3,7 km)
+    for comuna in ("Providencia", "Ñuñoa", "Estación  Central", "Maipú", "Puente Alto"):
+        fuera = consultar(comuna)
+        assert not fuera["cubierta"] and fuera["distancia_km"] > 3, comuna
+    # Comuna sin ubicacion conocida: no se despacha
+    assert consultar("Valparaíso") == {"comuna": "Valparaíso", "cubierta": False, "distancia_km": None, "radio_km": 3.0}
 
 
 def test_crear_es_idempotente_y_numera_en_orden_de_llegada(cliente):

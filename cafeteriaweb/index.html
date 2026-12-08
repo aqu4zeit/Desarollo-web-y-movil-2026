@@ -47,6 +47,11 @@
                     <li class="nav-item"><a class="nav-link" href="#contacto" title="Contacto"><i class="fa fa-envelope fa-fw"></i><span>Contacto</span></a></li>
                 </ul>
                 <hr>
+                <ul class="nav flex-column">
+                    <li class="nav-item">
+                        <a id="lnkCarrito" class="nav-link" href="#" title="Carrito"><i class="fa fa-shopping-basket fa-fw"></i><span>Carrito <span id="cantCarrito" class="badge etiqueta-carrito">0</span></span></a>
+                    </li>
+                </ul>
                 <!-- Cuenta: se llena en comun.js segun la sesion -->
                 <ul id="navCuenta" class="nav flex-column"></ul>
                 <div class="info">
@@ -170,6 +175,28 @@
         </main>
 </div>
 
+<!-- Ventana Carrito -->
+<div class="modal fade" id="modalCarrito">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5">Tu pedido</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <ul id="listaCarrito" class="list-group list-group-flush mb-3"></ul>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold">Total</span>
+                    <span id="totalCarrito" class="precio h5 mb-0">$0</span>
+                </div>
+                <p id="lblDespacho" class="small mb-3"></p>
+                <div id="msgCarrito" class="mb-3"></div>
+                <button id="btnConfirmar" type="button" class="btn btn-cafe w-100">Confirmar pedido y pagar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Ventana Ingresar / Crear cuenta -->
 <div class="modal fade" id="modalIngresar">
     <div id="dialogoIngresar" class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -248,22 +275,23 @@
                                 <label for="txtRegDireccion">Dirección</label>
                             </div>
                         </div>
+                        <!-- Región, provincia y comuna: cada lista se filtra con la anterior (js/territorio.js) -->
                         <div class="col-md-4">
                             <div class="form-floating">
-                                <input id="txtRegComuna" type="text" class="form-control" placeholder="Comuna" maxlength="60">
-                                <label for="txtRegComuna">Comuna</label>
+                                <select id="selRegRegion" class="form-select"></select>
+                                <label for="selRegRegion">Región</label>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="form-floating">
-                                <input id="txtRegProvincia" type="text" class="form-control" placeholder="Provincia" maxlength="60">
-                                <label for="txtRegProvincia">Provincia</label>
+                                <select id="selRegProvincia" class="form-select"></select>
+                                <label for="selRegProvincia">Provincia</label>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="form-floating">
-                                <input id="txtRegRegion" type="text" class="form-control" placeholder="Región" maxlength="60">
-                                <label for="txtRegRegion">Región</label>
+                                <select id="selRegComuna" class="form-select"></select>
+                                <label for="selRegComuna">Comuna</label>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -359,6 +387,7 @@
 
 <script src="https://cdn.jsdelivr.net/gh/cferdinandi/gumshoe@5.1.1/dist/gumshoe.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/aos/2.3.4/aos.js"></script>
+<script src="js/territorio.js"></script>
 <script src="js/comun.js"></script>
 <script src="js/app.js"></script>
 </body>
