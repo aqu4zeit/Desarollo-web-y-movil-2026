@@ -18,7 +18,7 @@ Característica: F06 Hacer un pedido y pagarlo
 
   Escenario: CA06-4 Doble clic
     Dado que el carrito tiene productos
-    Cuando presiona "Confirmar pedido" dos veces
+    Cuando presiona "Confirmar pedido y pagar" dos veces
     Entonces se crea un solo pedido
 
   Escenario: CA06-5 Sin stock
@@ -27,9 +27,9 @@ Característica: F06 Hacer un pedido y pagarlo
     Entonces ve que no hay stock suficiente
 
   Escenario: CA06-6 Fuera del área de despacho
-    Dado que el cliente vive en una comuna sin despacho
+    Dado que el cliente vive a más de 3 km del local (por ejemplo, en Providencia)
     Cuando confirma el pedido
-    Entonces ve que no hay despacho a su comuna
+    Entonces ve que no hay despacho a su comuna, a cuántos km queda y que el despacho llega hasta 3 km
 
   Escenario: CA06-7 Pago rechazado
     Dado que el cliente tiene un pedido sin pagar
@@ -38,7 +38,7 @@ Característica: F06 Hacer un pedido y pagarlo
 
   Escenario: CA06-8 Sin sesión
     Dado que el visitante no ha ingresado
-    Cuando presiona "Confirmar pedido"
+    Cuando presiona "Confirmar pedido y pagar"
     Entonces se le pide ingresar y el carrito se conserva
 
   Escenario: CA06-9 Servicio caído

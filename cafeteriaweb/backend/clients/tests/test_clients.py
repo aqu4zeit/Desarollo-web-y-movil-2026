@@ -140,3 +140,20 @@ def test_resumen_interno_solo_para_servicios(cliente):
 
 def test_acceso_directo_rechazado(cliente):
     assert cliente.get("/clientes/me").status_code == 403
+
+
+def test_responder_mensaje_de_contacto(cliente, falsos):
+    datos = {"nombre": "Ana Pérez", "correo": "ana@gmail.com", "mensaje": "¿Tienen leche de avena?"}
+    assert cliente.post("/contacto", json=datos, headers=cabeceras("gateway")).status_code == 201
+    mensaje = cliente.get("/contacto", headers=cabeceras("gateway", "cajero")).json()[0]
+    assert mensaje["respondido"] is None
+    ruta = f"/contacto/{mensaje['id']}/responder"
+    respuesta = {"respuesta": "Sí, sin costo adicional."}
+    assert cliente.post(ruta, json=respuesta, headers=cabeceras("gateway", "cliente")).status_code == 403
+    assert cliente.post(ruta, json={"respuesta": "Sí"}, headers=cabeceras("gateway", "cajero")).status_code == 422
+    assert cliente.post("/contacto/000000000000000000000000/responder", json=respuesta,
+                        headers=cabeceras("gateway", "cajero")).status_code == 404
+    assert cliente.post(ruta, json=respuesta, headers=cabeceras("gateway", "cajero")).status_code == 200
+    assert falsos.correos[-1]["para"] == "ana@gmail.com"
+    assert "Sí, sin costo adicional." in falsos.correos[-1]["cuerpo"]
+    assert cliente.get("/contacto", headers=cabeceras("gateway", "cajero")).json()[0]["respondido"]

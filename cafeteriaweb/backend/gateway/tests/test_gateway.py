@@ -142,8 +142,8 @@ def test_correlation_id_y_cabeceras_de_seguridad(cliente):
 
 def test_cors_autoriza_solo_el_origen_de_la_pagina(cliente):
     # Origen permitido
-    r = cliente.get("/api/productos", headers={"Origin": "http://localhost:5500"})
-    assert r.headers["access-control-allow-origin"] == "http://localhost:5500"
+    r = cliente.get("/api/productos", headers={"Origin": "https://localhost:5500"})
+    assert r.headers["access-control-allow-origin"] == "https://localhost:5500"
     assert r.headers["access-control-allow-credentials"] == "true"
     assert r.headers["access-control-expose-headers"] == "X-Correlation-Id"
     # Otro origen no recibe permiso
@@ -154,12 +154,12 @@ def test_cors_autoriza_solo_el_origen_de_la_pagina(cliente):
 def test_cors_consulta_previa_del_post(cliente):
     # Consulta previa (OPTIONS) del POST
     r = cliente.options("/api/contacto", headers={
-        "Origin": "http://localhost:5500",
+        "Origin": "https://localhost:5500",
         "Access-Control-Request-Method": "POST",
         "Access-Control-Request-Headers": "content-type",
     })
     assert r.status_code == 200
-    assert r.headers["access-control-allow-origin"] == "http://localhost:5500"
+    assert r.headers["access-control-allow-origin"] == "https://localhost:5500"
     assert "POST" in r.headers["access-control-allow-methods"]
 
 

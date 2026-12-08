@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 API_KEY = os.getenv("PROVEEDOR_API_KEY", "")
 CLAVE_FIRMA = os.getenv("PROVEEDOR_CLAVE_FIRMA", "")
 URL_PUBLICA = os.getenv("URL_PUBLICA", "http://localhost:9500")
-URL_NOTIFICACION = os.getenv("URL_NOTIFICACION", "http://127.0.0.1:8000/api/pagos/notificacion")
+URL_NOTIFICACION = os.getenv("URL_NOTIFICACION", "https://127.0.0.1:8000/api/pagos/notificacion")
 
 if not API_KEY or not CLAVE_FIRMA:
     raise RuntimeError("PROVEEDOR_API_KEY y PROVEEDOR_CLAVE_FIRMA son obligatorias")

@@ -67,9 +67,9 @@ RUTAS = [
     Ruta("GET", "/api/categorias", "inventory", "/categorias", PUBLICA),
     Ruta("GET", "/api/productos", "inventory", "/productos", PUBLICA),
     Ruta("GET", "/api/productos/{id}", "inventory", "/productos/{id}", PUBLICA),
-    Ruta("POST", "/api/productos", "inventory", "/productos", ["admin"]),
-    Ruta("PUT", "/api/productos/{id}", "inventory", "/productos/{id}", ["admin"]),
-    Ruta("PATCH", "/api/productos/{id}/stock", "inventory", "/productos/{id}/stock", ["admin"]),
+    Ruta("POST", "/api/productos", "inventory", "/productos", ["admin", "dueno"]),
+    Ruta("PUT", "/api/productos/{id}", "inventory", "/productos/{id}", ["admin", "dueno"]),
+    Ruta("PATCH", "/api/productos/{id}/stock", "inventory", "/productos/{id}/stock", ["admin", "dueno", "cajero"]),
     # Registro y perfil (clients)
     Ruta("POST", "/api/clientes/registro", "clients", "/clientes/registro", PUBLICA),
     Ruta("POST", "/api/clientes/verificar", "clients", "/clientes/verificar", PUBLICA),
@@ -82,7 +82,8 @@ RUTAS = [
     Ruta("GET", "/api/clientes/{id}", "clients", "/clientes/{id}", ["admin"]),
     Ruta("PUT", "/api/clientes/{id}", "clients", "/clientes/{id}", ["admin"]),
     Ruta("POST", "/api/contacto", "clients", "/contacto", PUBLICA),
-    Ruta("GET", "/api/contacto", "clients", "/contacto", ["admin"]),
+    Ruta("GET", "/api/contacto", "clients", "/contacto", ["admin", "dueno", "cajero"]),
+    Ruta("POST", "/api/contacto/{id}/responder", "clients", "/contacto/{id}/responder", ["admin", "dueno", "cajero"]),
     # Mantenedor de usuarios y perfiles (Auth Service)
     Ruta("GET", "/api/usuarios", "auth", "/usuarios", ["admin"]),
     Ruta("POST", "/api/usuarios", "auth", "/usuarios", ["admin"]),
@@ -101,10 +102,10 @@ RUTAS = [
     Ruta("POST", "/api/boletas/{id}/reenviar", "payments", "/boletas/{id}/reenviar", ["cajero", "admin"]),
     Ruta("GET", "/api/ventas", "payments", "/ventas", ["cajero", "admin", "dueno"]),
     # Despacho (encargado de despacho)
-    Ruta("GET", "/api/despacho/ordenes", "despacho", "/ordenes", ["despacho", "admin"]),
-    Ruta("GET", "/api/despacho/ordenes/{id}", "despacho", "/ordenes/{id}", ["despacho", "admin"]),
+    Ruta("GET", "/api/despacho/ordenes", "despacho", "/ordenes", ["despacho", "dueno", "admin"]),
+    Ruta("GET", "/api/despacho/ordenes/{id}", "despacho", "/ordenes/{id}", ["despacho", "dueno", "admin"]),
     Ruta("PATCH", "/api/despacho/ordenes/{id}/estado", "despacho", "/ordenes/{id}/estado", ["despacho"]),
-    Ruta("GET", "/api/despacho/ordenes/{id}/imprimir", "despacho", "/ordenes/{id}/imprimir", ["despacho", "admin"]),
+    Ruta("GET", "/api/despacho/ordenes/{id}/imprimir", "despacho", "/ordenes/{id}/imprimir", ["despacho", "dueno", "admin"]),
     # GraphQL Gateway privado: exige sesion; cada consulta y campo se autoriza alla
     Ruta("POST", "/api/graphql", "graphql", "/graphql", SESION),
 ]
@@ -193,8 +194,8 @@ async def frontera(request: Request, call_next):
     return response
 
 
-# CORS: solo la pagina (localhost:5500) puede leer las respuestas, con cookie
-FRONTEND_ORIGEN = os.getenv("FRONTEND_ORIGEN", "http://localhost:5500")
+# CORS: solo la pagina (https://localhost:5500) puede leer las respuestas, con cookie
+FRONTEND_ORIGEN = os.getenv("FRONTEND_ORIGEN", "https://localhost:5500")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGEN],

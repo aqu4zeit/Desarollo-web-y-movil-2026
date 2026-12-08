@@ -235,8 +235,8 @@ async def listar_productos(
         query["nombre"] = {"$regex": q, "$options": "i"}
     if ids:
         query["_id"] = {"$in": [object_id(i) for i in ids.split(",")]}
-    # Solo el administrador ve los productos dados de baja
-    if not (incluir_inactivos and "admin" in usuario["roles"]) and not ids:
+    # Solo el personal que maneja productos ve los dados de baja
+    if not (incluir_inactivos and {"admin", "dueno", "cajero"} & set(usuario["roles"])) and not ids:
         query["activo"] = True
     cursor = db.productos.find(query).sort("categoria_id", 1).skip(skip).limit(limit)
     productos: List[ProductoOut] = []
@@ -263,7 +263,7 @@ async def crear_producto(
     origen=Depends(verificar_servicio("gateway")),
     usuario=Depends(identidad)
 ):
-    exigir_rol(usuario, "admin")
+    exigir_rol(usuario, "admin", "dueno")
     if not await db.categorias.find_one({"_id": producto.categoria_id}):
         raise HTTPException(422, "Categoria inexistente")
     res = await db.productos.insert_one(producto.model_dump())
@@ -279,7 +279,7 @@ async def actualizar_producto(
     origen=Depends(verificar_servicio("gateway")),
     usuario=Depends(identidad)
 ):
-    exigir_rol(usuario, "admin")
+    exigir_rol(usuario, "admin", "dueno")
     if not await db.categorias.find_one({"_id": producto.categoria_id}):
         raise HTTPException(422, "Categoria inexistente")
     res = await db.productos.update_one(
@@ -302,7 +302,7 @@ async def actualizar_stock(
     origen=Depends(verificar_servicio("gateway")),
     usuario=Depends(identidad)
 ):
-    exigir_rol(usuario, "admin")
+    exigir_rol(usuario, "admin", "dueno", "cajero")
     res = await db.productos.update_one(
         {"_id": object_id(producto_id)},
         {"$set": datos.model_dump()}
@@ -354,6 +354,7 @@ async def reservar_stock(
             # Se devuelve lo que ya se habia descontado
             await devolver_stock(items)
             await db.reservas.update_one({"_id": reserva.pedido_id}, {"$set": {"estado": "rechazada"}})
+            registro("reserva: pedido %s sin stock suficiente -> 409", reserva.pedido_id)
             raise HTTPException(409, "Stock insuficiente")
         # El precio lo fija inventory, no el navegador
         items.append({"producto_id": producto_id, "nombre": doc["nombre"], "precio": doc["precio"], "cantidad": cantidad})
@@ -362,6 +363,8 @@ async def reservar_stock(
         {"_id": reserva.pedido_id},
         {"$set": {"estado": "reservada", "items": items}}
     )
+    registro("reserva: pedido %s descuenta el stock de %d productos (mongo productos.find_one_and_update)",
+             reserva.pedido_id, len(items))
     return {"pedido_id": reserva.pedido_id, "estado": "reservada", "items": items}
 
 

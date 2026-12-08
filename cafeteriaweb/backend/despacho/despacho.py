@@ -1,5 +1,6 @@
 import html
 import logging
+import math
 import os
 import secrets
 import unicodedata
@@ -24,11 +25,33 @@ ORDERS_URL = os.getenv("ORDERS_URL", "http://127.0.0.1:9200")
 
 LLAMADORES = ["gateway", "graphql", "orders"]
 
-# Despacho gratuito dentro de 3 km del local (Av. Siempreviva 123, Santiago).
-# Sin un servicio de geocodificacion, el radio se aproxima con las comunas que
-# quedan dentro de esa distancia.
-COMUNAS_CUBIERTAS = ["santiago", "providencia", "recoleta", "independencia",
-                     "estacion central", "quinta normal", "san miguel", "nunoa"]
+# "Esta entrega es gratuita y solo se realiza dentro de un radio especificado
+# por el restaurant (3 kilometros a la redonda)". El local (Av. Siempreviva 123,
+# Santiago) se ubica en el centro de Santiago y la distancia se calcula en linea
+# recta (formula de haversine) hasta el centro de la comuna del cliente: la
+# municipalidad, con coordenadas aproximadas. No se usa un servicio externo de
+# mapas para no enviar la direccion del cliente fuera del sistema.
+RADIO_KM = 3.0
+LOCAL = (-33.4378, -70.6505)
+COORDENADAS_COMUNAS = {
+    "santiago": (-33.4378, -70.6505), "independencia": (-33.4196, -70.6563),
+    "recoleta": (-33.4067, -70.6413), "providencia": (-33.4326, -70.6115),
+    "estacion central": (-33.4517, -70.6844), "quinta normal": (-33.4296, -70.6987),
+    "nunoa": (-33.4569, -70.5978), "san miguel": (-33.4973, -70.6516),
+    "san joaquin": (-33.4960, -70.6280), "pedro aguirre cerda": (-33.4917, -70.6740),
+    "conchali": (-33.3840, -70.6750), "renca": (-33.4050, -70.7280),
+    "cerro navia": (-33.4250, -70.7420), "lo prado": (-33.4440, -70.7240),
+    "macul": (-33.4870, -70.5990), "las condes": (-33.4110, -70.5670),
+    "vitacura": (-33.3900, -70.5720), "la reina": (-33.4450, -70.5330),
+    "huechuraba": (-33.3670, -70.6340), "cerrillos": (-33.4970, -70.7170),
+    "lo espejo": (-33.5210, -70.6900), "la cisterna": (-33.5300, -70.6630),
+    "san ramon": (-33.5370, -70.6450), "la granja": (-33.5400, -70.6250),
+    "la florida": (-33.5220, -70.5980), "penalolen": (-33.4860, -70.5440),
+    "el bosque": (-33.5620, -70.6760), "maipu": (-33.5100, -70.7570),
+    "pudahuel": (-33.4400, -70.7600), "quilicura": (-33.3600, -70.7300),
+    "lo barnechea": (-33.3500, -70.5180), "puente alto": (-33.6110, -70.5750),
+    "san bernardo": (-33.5920, -70.6990),
+}
 
 # "Un par de choferes que utilizan sus vehiculos para las entregas"
 CHOFERES = ["Chofer 1", "Chofer 2"]
@@ -141,7 +164,8 @@ async def avisar_orders(pedido_id, estado):
         async with httpx.AsyncClient(timeout=5.0) as cliente_http:
             return await cliente_http.post(
                 f"{ORDERS_URL}/interno/pedidos/{pedido_id}/estado", json={"estado": estado},
-                headers={"X-Service-Name": "despacho", "X-Service-Secret": SECRETO_ORDERS}
+                headers={"X-Service-Name": "despacho", "X-Service-Secret": SECRETO_ORDERS,
+                         "X-Correlation-Id": CORRELACION.get()}
             )
     except httpx.RequestError:
         raise HTTPException(503, "Servicio orders no disponible")
@@ -150,6 +174,12 @@ async def avisar_orders(pedido_id, estado):
 def normalizar(texto: str) -> str:
     sin_tildes = unicodedata.normalize("NFD", texto).encode("ascii", "ignore").decode()
     return " ".join(sin_tildes.lower().split())
+
+
+def distancia_km(origen, destino):
+    lat1, lon1, lat2, lon2 = map(math.radians, (*origen, *destino))
+    a = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 2 * 6371.0 * math.asin(math.sqrt(a))
 
 
 # Modelos
@@ -211,7 +241,13 @@ def health():
 
 @app.get("/cobertura", tags=["cobertura"])
 def cobertura(comuna: str = Query(min_length=2, max_length=60), origen=Depends(verificar_servicio("orders"))):
-    return {"comuna": comuna, "cubierta": normalizar(comuna) in COMUNAS_CUBIERTAS}
+    centro = COORDENADAS_COMUNAS.get(normalizar(comuna))
+    if centro is None:
+        registro("cobertura: comuna %s sin ubicacion conocida -> fuera del radio", comuna)
+        return {"comuna": comuna, "cubierta": False, "distancia_km": None, "radio_km": RADIO_KM}
+    distancia = round(distancia_km(LOCAL, centro), 1)
+    registro("cobertura: %s a %.1f km del local (radio %.0f km)", comuna, distancia, RADIO_KM)
+    return {"comuna": comuna, "cubierta": distancia <= RADIO_KM, "distancia_km": distancia, "radio_km": RADIO_KM}
 
 
 # orders crea la orden cuando el pedido queda pagado. Idempotente por pedido.
@@ -238,6 +274,7 @@ async def crear_orden(datos: OrdenIn, origen=Depends(verificar_servicio("orders"
         await db.ordenes.insert_one(orden)
     except DuplicateKeyError:
         return doc_to_ordenout(await buscar_orden(datos.pedido_id))
+    registro("orden de despacho %d creada para el pedido %s (mongo ordenes.insert_one)", orden["numero"], datos.pedido_id)
     return doc_to_ordenout(orden)
 
 
@@ -266,7 +303,7 @@ async def listar_ordenes(
     origen=Depends(verificar_servicio("gateway")),
     usuario=Depends(identidad)
 ):
-    exigir_rol(usuario, "despacho", "admin")
+    exigir_rol(usuario, "despacho", "dueno", "admin")
     query = {"estado": estado} if estado else {"estado": {"$in": ["pendiente", "en_preparacion", "en_ruta"]}}
     ordenes = []
     async for doc in db.ordenes.find(query).sort("numero", 1).skip(skip).limit(limit):
@@ -291,7 +328,7 @@ async def obtener_orden(
     usuario=Depends(identidad)
 ):
     if origen == "gateway":
-        exigir_rol(usuario, "despacho", "admin")
+        exigir_rol(usuario, "despacho", "dueno", "admin")
     return doc_to_ordenout(await buscar_orden(pedido_id))
 
 
@@ -305,6 +342,7 @@ async def cambiar_estado(
     exigir_rol(usuario, "despacho")
     orden = await buscar_orden(pedido_id)
     if datos.estado not in ESTADO_PEDIDO or datos.estado not in TRANSICIONES[orden["estado"]]:
+        registro("orden de despacho rechazada: no se puede pasar de %s a %s -> 409", orden["estado"], datos.estado)
         raise HTTPException(409, f"No se puede pasar de {orden['estado']} a {datos.estado}")
     cambios = {"estado": datos.estado}
     if datos.estado == "en_ruta":
@@ -326,6 +364,8 @@ async def cambiar_estado(
     )
     if orden is None:
         raise HTTPException(409, "La orden cambió de estado, intente nuevamente")
+    registro("orden de despacho %d (pedido %s): %s por %s (mongo ordenes.find_one_and_update)",
+             orden["numero"], pedido_id, datos.estado, usuario["user_id"])
     return doc_to_ordenout(orden)
 
 
@@ -336,7 +376,7 @@ async def imprimir_orden(
     origen=Depends(verificar_servicio("gateway")),
     usuario=Depends(identidad)
 ):
-    exigir_rol(usuario, "despacho", "admin")
+    exigir_rol(usuario, "despacho", "dueno", "admin")
     o = await buscar_orden(pedido_id)
     e = html.escape
     filas = "".join(f"<tr><td>{i['cantidad']}</td><td>{e(i['nombre'])}</td></tr>" for i in o["items"])

@@ -7,9 +7,9 @@ Característica: F00 Entorno de integración
     Entonces los 13 contenedores quedan funcionando, incluida la página
 
   Escenario: CA00-2 La página llama al gateway
-    Dado que la página está en http://localhost:5500
+    Dado que la página está en https://localhost:5500
     Cuando carga el menú
-    Entonces la pestaña Red del navegador muestra las llamadas a localhost:8000
+    Entonces la pestaña Red del navegador muestra las llamadas a https://localhost:8000
 
   Escenario: CA00-3 Otro sitio no puede usar el backend
     Dado que una página de otro sitio llama al gateway
@@ -35,3 +35,18 @@ Característica: F00 Entorno de integración
     Dado que el cliente cambió sus promociones en Mi cuenta
     Cuando se revisa el log de clients con el id de correlación
     Entonces muestra la actualización en MongoDB
+
+  Escenario: CA00-8 Solo HTTPS
+    Dado que la página y el gateway están levantados
+    Cuando alguien los llama por http://
+    Entonces la conexión se rechaza y la cookie de sesión solo viaja por HTTPS (Secure)
+
+  Escenario: CA00-9 Vault conserva los secretos
+    Dado que el sistema se detuvo con docker compose down
+    Cuando se levanta de nuevo con docker compose up -d
+    Entonces Vault se abre solo y los servicios leen sus secretos sin ejecutar preparar.ps1
+
+  Escenario: CA00-10 Mínimo privilegio en Vault
+    Dado que se usa el token de Vault del servicio de pedidos
+    Cuando intenta leer la configuración del servicio de pagos o escribir un secreto
+    Entonces Vault responde "permission denied"

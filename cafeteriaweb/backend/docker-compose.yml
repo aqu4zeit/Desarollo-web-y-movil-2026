@@ -1,7 +1,7 @@
-# Aroma & Café: solo la pagina (5500), el API Gateway (8000) y la pasarela de pago
-# de prueba (9500) publican un puerto. El resto vive en la red "privada" (internal: sin entrada ni
+# Aroma & Café: solo la pagina (5500, HTTPS), el API Gateway (8000, HTTPS) y la pasarela de
+# pago de prueba (9500) publican un puerto. El resto vive en la red "privada" (internal: sin entrada ni
 # salida fuera de Docker). Antes del primer "up" se ejecuta preparar.ps1, que
-# genera .env (ver .env.ejemplo) y carga Vault.
+# genera .env (ver .env.ejemplo), inicializa y carga Vault y emite los certificados en certs/.
 
 name: aroma
 
@@ -21,13 +21,32 @@ networks:
 
 volumes:
   mongo-datos:
+  vault-datos:
 
 services:
+  # Vault en modo servidor: los secretos se guardan cifrados en el volumen vault-datos y
+  # sobreviven a un reinicio. Al arrancar queda sellado; el comando de abajo lo abre con la
+  # clave de .env (VAULT_UNSEAL_KEY). En produccion la apertura la haria un KMS externo.
   vault:
     image: hashicorp/vault:2.2.0
     environment:
-      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_ROOT_TOKEN}
-      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      VAULT_LOCAL_CONFIG: '{"storage": {"file": {"path": "/vault/file"}}, "listener": [{"tcp": {"address": "0.0.0.0:8200", "tls_disable": true}}], "disable_mlock": true, "ui": false}'
+      VAULT_UNSEAL_KEY: ${VAULT_UNSEAL_KEY}
+      SKIP_SETCAP: "true"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        docker-entrypoint.sh server &
+        export VAULT_ADDR=http://127.0.0.1:8200
+        for i in $$(seq 1 30); do
+          sleep 1
+          vault status > /dev/null 2>&1 && break
+          [ -n "$$VAULT_UNSEAL_KEY" ] && vault operator unseal "$$VAULT_UNSEAL_KEY" > /dev/null 2>&1 && echo "Vault abierto" && break
+        done
+        wait
+    volumes:
+      - vault-datos:/vault/file
+    restart: unless-stopped
     healthcheck:
       <<: *salud
       test: ["CMD-SHELL", "VAULT_ADDR=http://127.0.0.1:8200 vault status"]
@@ -40,6 +59,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
     volumes:
       - mongo-datos:/data/db
+    restart: unless-stopped
     healthcheck:
       <<: *salud
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
@@ -120,7 +140,7 @@ services:
       ORDERS_URL: http://orders:9200
       MENSAJERIA_URL: http://mensajeria:9600
       PROVEEDOR_URL: http://proveedor_pago:9500
-      URL_RETORNO: http://localhost:8000/api/pedidos/mios
+      URL_RETORNO: https://localhost:5500/mi-cuenta.html
     depends_on: [vault, mongo]
     restart: unless-stopped
     healthcheck:
@@ -166,7 +186,11 @@ services:
       PROVEEDOR_API_KEY: ${PROVEEDOR_API_KEY}
       PROVEEDOR_CLAVE_FIRMA: ${PROVEEDOR_CLAVE_FIRMA}
       URL_PUBLICA: http://localhost:9500
-      URL_NOTIFICACION: http://gateway:8000/api/pagos/notificacion
+      URL_NOTIFICACION: https://gateway:8000/api/pagos/notificacion
+      # Confia en la CA local para avisar al gateway por HTTPS (solo recibe el certificado de la CA)
+      SSL_CERT_FILE: /certs/ca.crt
+    volumes:
+      - ./certs/ca.crt:/certs/ca.crt:ro
     ports:
       - "9500:9500"
     restart: unless-stopped
@@ -189,20 +213,32 @@ services:
       GRAPHQL_URL: http://graphql:8090
       LIMITE_POR_MINUTO: ${LIMITE_POR_MINUTO:-120}
       LIMITE_LOGIN_POR_MINUTO: ${LIMITE_LOGIN_POR_MINUTO:-10}
+      # HTTPS: la cookie de sesion solo viaja cifrada y solo la pagina HTTPS puede leer respuestas
+      COOKIE_SECURE: "true"
+      FRONTEND_ORIGEN: https://localhost:5500
+      SSL_CERT_FILE: /certs/ca.crt
+    command: ["uvicorn", "gateway:app", "--host", "0.0.0.0", "--port", "8000",
+              "--ssl-keyfile", "/certs/servidor.key", "--ssl-certfile", "/certs/servidor.crt"]
+    volumes:
+      - ./certs:/certs:ro
     ports:
       - "8000:8000"
     depends_on: [auth, inventory, clients, orders, payments, despacho, graphql]
     restart: unless-stopped
     healthcheck:
       <<: *salud
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('https://localhost:8000/health')"]
     networks: [publica, privada]
 
-  # Pagina web (contenedor frontend): python -m http.server sirve solo los archivos del sitio
+  # Pagina web (contenedor frontend): http.server de Python sirve solo los archivos del sitio, por HTTPS
   frontend:
     image: python:3.11-slim
-    command: ["python", "-m", "http.server", "5500", "--directory", "/pagina"]
+    command: ["python", "/servidor_https.py"]
+    environment:
+      SSL_CERT_FILE: /certs/ca.crt
     volumes:
+      - ./frontend/servidor_https.py:/servidor_https.py:ro
+      - ./certs:/certs:ro
       - ../index.html:/pagina/index.html:ro
       - ../mi-cuenta.html:/pagina/mi-cuenta.html:ro
       - ../panel.html:/pagina/panel.html:ro
@@ -215,5 +251,5 @@ services:
     restart: unless-stopped
     healthcheck:
       <<: *salud
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5500/')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('https://localhost:5500/')"]
     networks: [publica]

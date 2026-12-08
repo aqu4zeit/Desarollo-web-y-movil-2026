@@ -59,10 +59,7 @@
         <main class="contenido flex-grow-1 p-4">
 
             <section class="bloque p-4 mb-4">
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <h2 class="h3 mb-0">Panel del personal</h2>
-                    <span class="badge etiqueta-preliminar">Versión preliminar</span>
-                </div>
+                <h2 class="h3 mb-2">Panel del personal</h2>
                 <p id="lblSaludo" class="mb-0">Cargando tu sesión...</p>
             </section>
 
@@ -75,97 +72,233 @@
             <section id="contenidoPanel" class="bloque p-4 mb-4 d-none">
                 <!-- Pestañas: cada una indica que roles la ven -->
                 <div id="tabsPanel" class="nav d-flex flex-wrap gap-2 mb-4" role="tablist">
-                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabVentas" data-roles="cajero,admin">Ventas</button>
-                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabDespacho" data-roles="despacho,admin">Despacho</button>
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabVentas" data-roles="cajero,dueno,admin">Ventas</button>
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabDespacho" data-roles="despacho,dueno,admin">Despacho</button>
                     <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabReportes" data-roles="dueno,admin">Reportes</button>
-                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabProductos" data-roles="admin">Productos</button>
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabProductos" data-roles="cajero,dueno,admin">Productos</button>
                     <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabUsuarios" data-roles="admin">Usuarios</button>
+                    <button type="button" class="btn btn-categoria" data-bs-toggle="pill" data-bs-target="#tabMensajes" data-roles="cajero,dueno,admin">Mensajes</button>
                 </div>
 
                 <div class="tab-content">
 
-                    <!-- Cajero: pedidos del dia y cobro en el local -->
+                    <!-- Ventas: el cajero y el administrador reenvían boletas; el dueño las consulta -->
                     <div id="tabVentas" class="tab-pane fade">
-                        <h3 class="h5 mb-3">Pedidos del día</h3>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h3 class="h5 mb-0">Ventas</h3>
+                            <button id="btnRecargarVentas" type="button" class="btn btn-sm btn-categoria"><i class="fa fa-refresh"></i> Actualizar</button>
+                        </div>
+                        <div id="msgVentas"></div>
                         <div class="table-responsive">
                             <table class="table align-middle">
                                 <thead>
-                                    <tr><th>N°</th><th>Cliente</th><th>Total</th><th>Pago</th><th>Estado</th><th></th></tr>
+                                    <tr><th>Boleta</th><th>Fecha</th><th>Pedido</th><th>Productos</th><th>Total</th><th>Estado</th><th></th></tr>
                                 </thead>
-                                <tbody>
-                                    <tr><td colspan="6" class="aviso-catalogo">Aquí el cajero verá los pedidos del día y podrá registrar pagos y emitir boletas.</td></tr>
-                                </tbody>
+                                <tbody id="tablaVentas"></tbody>
                             </table>
                         </div>
                     </div>
 
-                    <!-- Despacho: ordenes por entregar -->
+                    <!-- Despacho: ordenes por preparar y entregar -->
                     <div id="tabDespacho" class="tab-pane fade">
-                        <h3 class="h5 mb-3">Órdenes de despacho</h3>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h3 class="h5 mb-0">Órdenes de despacho</h3>
+                            <button id="btnRecargarOrdenes" type="button" class="btn btn-sm btn-categoria"><i class="fa fa-refresh"></i> Actualizar</button>
+                        </div>
+                        <div id="msgOrdenes"></div>
                         <div class="table-responsive">
                             <table class="table align-middle">
                                 <thead>
-                                    <tr><th>Orden</th><th>Pedido</th><th>Dirección</th><th>Estado</th><th></th></tr>
+                                    <tr><th>N°</th><th>Pedido</th><th>Cliente</th><th>Productos</th><th>Estado</th><th></th></tr>
                                 </thead>
-                                <tbody>
-                                    <tr><td colspan="5" class="aviso-catalogo">Aquí el despachador verá las órdenes y podrá marcarlas en camino o entregadas.</td></tr>
-                                </tbody>
+                                <tbody id="tablaOrdenes"></tbody>
                             </table>
                         </div>
                     </div>
 
-                    <!-- Dueno: resumen de ventas -->
+                    <!-- Dueno: resumen de ventas por periodo (GraphQL) -->
                     <div id="tabReportes" class="tab-pane fade">
-                        <h3 class="h5 mb-3">Resumen</h3>
-                        <div class="row g-3 mb-3">
+                        <h3 class="h5 mb-3">Reporte de ventas</h3>
+                        <div class="row g-2 align-items-start mb-3">
                             <div class="col-sm-4">
-                                <div class="card-menu rounded-3 p-3 h-100">
-                                    <p class="mb-1">Ventas del día</p>
-                                    <p class="precio h4 mb-0">—</p>
+                                <div class="form-floating">
+                                    <input id="txtDesde" type="text" class="form-control" placeholder="DD/MM/AAAA" maxlength="10" inputmode="numeric">
+                                    <label for="txtDesde">Desde (DD/MM/AAAA)</label>
                                 </div>
                             </div>
                             <div class="col-sm-4">
-                                <div class="card-menu rounded-3 p-3 h-100">
-                                    <p class="mb-1">Pedidos</p>
-                                    <p class="precio h4 mb-0">—</p>
+                                <div class="form-floating">
+                                    <input id="txtHasta" type="text" class="form-control" placeholder="DD/MM/AAAA" maxlength="10" inputmode="numeric">
+                                    <label for="txtHasta">Hasta (DD/MM/AAAA)</label>
                                 </div>
                             </div>
                             <div class="col-sm-4">
-                                <div class="card-menu rounded-3 p-3 h-100">
-                                    <p class="mb-1">Producto más vendido</p>
-                                    <p class="precio h4 mb-0">—</p>
+                                <button id="btnReporte" type="button" class="btn btn-cafe w-100 py-3">Ver reporte</button>
+                            </div>
+                        </div>
+                        <div id="msgReporte"></div>
+                        <div id="resultadoReporte" class="d-none">
+                            <div class="row g-3 mb-3">
+                                <div class="col-sm-6 col-lg-3">
+                                    <div class="card-menu rounded-3 p-3 h-100">
+                                        <p class="mb-1">Total vendido</p>
+                                        <p id="repTotal" class="precio h4 mb-0"></p>
+                                    </div>
+                                </div>
+                                <div class="col-sm-6 col-lg-3">
+                                    <div class="card-menu rounded-3 p-3 h-100">
+                                        <p class="mb-1">Ventas</p>
+                                        <p id="repCantidad" class="precio h4 mb-0"></p>
+                                    </div>
+                                </div>
+                                <div class="col-sm-6 col-lg-3">
+                                    <div class="card-menu rounded-3 p-3 h-100">
+                                        <p class="mb-1">Ticket promedio</p>
+                                        <p id="repTicket" class="precio h4 mb-0"></p>
+                                    </div>
+                                </div>
+                                <div class="col-sm-6 col-lg-3">
+                                    <div class="card-menu rounded-3 p-3 h-100">
+                                        <p class="mb-1">Ventas anuladas</p>
+                                        <p id="repAnuladas" class="precio h4 mb-0"></p>
+                                    </div>
+                                </div>
+                            </div>
+                            <h4 class="h6">Productos más vendidos</h4>
+                            <div class="table-responsive">
+                                <table class="table align-middle">
+                                    <thead>
+                                        <tr><th>Producto</th><th>Cantidad</th><th>Total</th></tr>
+                                    </thead>
+                                    <tbody id="tablaReporte"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Productos: el dueño y el administrador los crean y editan; el cajero solo cambia el stock y si está activo -->
+                    <div id="tabProductos" class="tab-pane fade">
+                        <div id="formProducto">
+                        <h3 id="tituloProducto" class="h5 mb-3">Nuevo producto</h3>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <div class="form-floating">
+                                    <input id="txtProdNombre" type="text" class="form-control" placeholder="Nombre" maxlength="80">
+                                    <label for="txtProdNombre">Nombre</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-floating">
+                                    <select id="selProdCategoria" class="form-select"></select>
+                                    <label for="selProdCategoria">Categoría</label>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="form-floating">
+                                    <input id="txtProdDescripcion" type="text" class="form-control" placeholder="Descripción" maxlength="300">
+                                    <label for="txtProdDescripcion">Descripción</label>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-md-3">
+                                <div class="form-floating">
+                                    <input id="txtProdPrecio" type="text" class="form-control" placeholder="Precio" maxlength="7" inputmode="numeric">
+                                    <label for="txtProdPrecio">Precio ($)</label>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-md-3">
+                                <div class="form-floating">
+                                    <input id="txtProdStock" type="text" class="form-control" placeholder="Stock" maxlength="5" inputmode="numeric">
+                                    <label for="txtProdStock">Stock</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-floating">
+                                    <input id="txtProdImagen" type="url" class="form-control" placeholder="Imagen" maxlength="500">
+                                    <label for="txtProdImagen">URL de la imagen (opcional)</label>
                                 </div>
                             </div>
                         </div>
-                        <p class="aviso-catalogo mb-0">Aquí el dueño verá las ventas por día y por producto.</p>
-                    </div>
-
-                    <!-- Admin: productos y stock -->
-                    <div id="tabProductos" class="tab-pane fade">
-                        <h3 class="h5 mb-3">Productos</h3>
+                        <div class="d-flex flex-wrap gap-3 mb-3">
+                            <div class="form-check">
+                                <input id="chkProdDestacado" type="checkbox" class="form-check-input">
+                                <label for="chkProdDestacado" class="form-check-label">Destacado</label>
+                            </div>
+                            <div class="form-check">
+                                <input id="chkProdActivo" type="checkbox" class="form-check-input" checked>
+                                <label for="chkProdActivo" class="form-check-label">Activo (aparece en el menú)</label>
+                            </div>
+                        </div>
+                        <div id="msgProducto" class="mb-3"></div>
+                        <div class="d-flex gap-2 mb-4">
+                            <button id="btnGuardarProducto" type="button" class="btn btn-cafe">Agregar producto</button>
+                            <button id="btnCancelarProducto" type="button" class="btn btn-categoria d-none">Cancelar edición</button>
+                        </div>
+                        </div>
                         <div class="table-responsive">
                             <table class="table align-middle">
                                 <thead>
-                                    <tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Activo</th><th></th></tr>
+                                    <tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Estado</th><th></th></tr>
                                 </thead>
-                                <tbody>
-                                    <tr><td colspan="6" class="aviso-catalogo">Aquí el administrador podrá crear productos y cambiar su precio y stock.</td></tr>
-                                </tbody>
+                                <tbody id="tablaProductos"></tbody>
                             </table>
                         </div>
                     </div>
 
                     <!-- Admin: usuarios del personal -->
                     <div id="tabUsuarios" class="tab-pane fade">
-                        <h3 class="h5 mb-3">Usuarios</h3>
+                        <h3 id="tituloUsuario" class="h5 mb-3">Nuevo usuario del personal</h3>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <div class="form-floating">
+                                    <input id="txtUsrCorreo" type="email" class="form-control" placeholder="Correo" maxlength="120">
+                                    <label for="txtUsrCorreo">Correo</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-floating">
+                                    <input id="txtUsrClave" type="password" class="form-control" placeholder="Clave" maxlength="128" autocomplete="new-password">
+                                    <label for="txtUsrClave">Clave inicial (mínimo 8)</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="rolesUsuario" class="d-flex flex-wrap gap-3 mb-2">
+                            <div class="form-check"><input id="chkRolCajero" type="checkbox" class="form-check-input" value="cajero"><label for="chkRolCajero" class="form-check-label">Cajero</label></div>
+                            <div class="form-check"><input id="chkRolDespacho" type="checkbox" class="form-check-input" value="despacho"><label for="chkRolDespacho" class="form-check-label">Despacho</label></div>
+                            <div class="form-check"><input id="chkRolDueno" type="checkbox" class="form-check-input" value="dueno"><label for="chkRolDueno" class="form-check-label">Dueño</label></div>
+                            <div class="form-check"><input id="chkRolAdmin" type="checkbox" class="form-check-input" value="admin"><label for="chkRolAdmin" class="form-check-label">Administrador</label></div>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input id="chkUsrActivo" type="checkbox" class="form-check-input" checked>
+                            <label for="chkUsrActivo" class="form-check-label">Activo (puede ingresar)</label>
+                        </div>
+                        <div id="msgUsuario" class="mb-3"></div>
+                        <div class="d-flex gap-2 mb-4">
+                            <button id="btnGuardarUsuario" type="button" class="btn btn-cafe">Crear usuario</button>
+                            <button id="btnCancelarUsuario" type="button" class="btn btn-categoria d-none">Cancelar edición</button>
+                        </div>
                         <div class="table-responsive">
                             <table class="table align-middle">
                                 <thead>
-                                    <tr><th>Usuario</th><th>Roles</th><th>Activo</th><th></th></tr>
+                                    <tr><th>Usuario</th><th>Perfiles</th><th>Estado</th><th></th></tr>
                                 </thead>
-                                <tbody>
-                                    <tr><td colspan="4" class="aviso-catalogo">Aquí el administrador podrá crear cuentas del personal y asignar sus roles.</td></tr>
-                                </tbody>
+                                <tbody id="tablaUsuarios"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Admin: mensajes del formulario de contacto -->
+                    <div id="tabMensajes" class="tab-pane fade">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h3 class="h5 mb-0">Mensajes de contacto</h3>
+                            <button id="btnRecargarMensajes" type="button" class="btn btn-sm btn-categoria"><i class="fa fa-refresh"></i> Actualizar</button>
+                        </div>
+                        <div id="msgMensajes" class="mb-3"></div>
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr><th>Fecha</th><th>Nombre</th><th>Correo</th><th>Mensaje</th><th>Respuesta</th></tr>
+                                </thead>
+                                <tbody id="tablaMensajes"></tbody>
                             </table>
                         </div>
                     </div>
@@ -173,6 +306,27 @@
                 </div>
             </section>
         </main>
+</div>
+
+<!-- Ventana Responder mensaje -->
+<div class="modal fade" id="modalResponder">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="tituloResponder" class="modal-title h5">Responder</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p id="txtMensajeOriginal" class="small"></p>
+                <div class="form-floating mb-3">
+                    <textarea id="txtRespuesta" class="form-control campo-mensaje" placeholder="Respuesta" maxlength="2000"></textarea>
+                    <label for="txtRespuesta">Respuesta</label>
+                </div>
+                <div id="msgResponder" class="mb-3"></div>
+                <button id="btnResponder" type="button" class="btn btn-cafe w-100">Enviar respuesta</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script src="js/comun.js"></script>

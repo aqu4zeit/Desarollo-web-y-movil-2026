@@ -1,9 +1,9 @@
 // ---- Conexion con el backend ----
-const API_URL = "http://localhost:8000";
+const API_URL = "https://localhost:8000";
 
 // Devuelve {status, message, data}; status 0 si el gateway no responde
-async function llamarApi(metodo, ruta, cuerpo) {
-    const opciones = { method: metodo, credentials: "include", headers: {} };
+async function llamarApi(metodo, ruta, cuerpo, cabeceras) {
+    const opciones = { method: metodo, credentials: "include", headers: Object.assign({}, cabeceras) };
     if (cuerpo !== undefined) {
         opciones.headers["Content-Type"] = "application/json";
         opciones.body = JSON.stringify(cuerpo);
@@ -33,6 +33,17 @@ async function llamarApi(metodo, ruta, cuerpo) {
         message = data.detail;
     }
     return { status: respuesta.status, message: message, data: data };
+}
+
+function formatoPrecio(precio) {
+    return "$" + precio.toLocaleString("es-CL");
+}
+
+// 29-11-2026 17:41
+function fechaCorta(iso) {
+    return new Date(iso).toLocaleString("es-CL", {
+        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false
+    });
 }
 
 // ---- Validaciones (mismas reglas que el backend) ----
@@ -77,6 +88,24 @@ function fechaIso(texto) {
         return "";
     }
     return partes[3] + "-" + partes[2] + "-" + partes[1];
+}
+
+// Las barras de la fecha se ponen solas: 15081995 -> 15/08/1995
+function mascaraFecha(campo) {
+    campo.addEventListener("input", (e) => {
+        if (e.inputType && e.inputType.startsWith("delete")) {
+            return;
+        }
+        const numeros = campo.value.replace(/\D/g, "").slice(0, 8);
+        let texto = numeros.slice(0, 2);
+        if (numeros.length > 2) {
+            texto = texto + "/" + numeros.slice(2, 4);
+        }
+        if (numeros.length > 4) {
+            texto = texto + "/" + numeros.slice(4);
+        }
+        campo.value = texto;
+    });
 }
 
 // ---- Revision de cada campo al terminar de escribirlo ----
@@ -349,21 +378,7 @@ if (modalIngresar) {
     const btnCrearCuenta = document.getElementById("btnCrearCuenta");
     const txtRegFecha = document.getElementById("txtRegFecha");
 
-    // Las barras de la fecha se ponen solas: 15081995 -> 15/08/1995
-    txtRegFecha.addEventListener("input", (e) => {
-        if (e.inputType && e.inputType.startsWith("delete")) {
-            return;
-        }
-        const numeros = txtRegFecha.value.replace(/\D/g, "").slice(0, 8);
-        let texto = numeros.slice(0, 2);
-        if (numeros.length > 2) {
-            texto = texto + "/" + numeros.slice(2, 4);
-        }
-        if (numeros.length > 4) {
-            texto = texto + "/" + numeros.slice(4);
-        }
-        txtRegFecha.value = texto;
-    });
+    mascaraFecha(txtRegFecha);
 
     function largoMinimo(nombre, minimo) {
         return (v) => {
@@ -409,9 +424,9 @@ if (modalIngresar) {
         },
         txtRegTelefono: (v) => (/^\+569\d{8}$/.test(v) ? "" : "Debe tener el formato +569 y 8 números."),
         txtRegDireccion: largoMinimo("dirección", 3),
-        txtRegComuna: largoMinimo("comuna", 2),
-        txtRegProvincia: largoMinimo("provincia", 2),
-        txtRegRegion: largoMinimo("región", 2),
+        selRegRegion: (v) => (v ? "" : "Elige tu región."),
+        selRegProvincia: (v) => (v ? "" : "Elige tu provincia."),
+        selRegComuna: (v) => (v ? "" : "Elige tu comuna."),
         txtRegClave: (v) => (v.length >= 8 ? "" : "La clave debe tener al menos 8 caracteres."),
         txtRegClave2: (v) => {
             if (!v) {
@@ -420,6 +435,7 @@ if (modalIngresar) {
             return v === document.getElementById("txtRegClave").value.trim() ? "" : "Las claves no coinciden.";
         }
     };
+    activarTerritorio("selRegRegion", "selRegProvincia", "selRegComuna");
     activarRevision(reglasRegistro);
 
     // Si cambia la clave, se vuelve a revisar la repeticion
@@ -432,8 +448,8 @@ if (modalIngresar) {
     // Campo de la pagina para cada dato que puede rechazar el backend (422)
     const camposRegistro = {
         "nombre": "txtRegNombre", "run": "txtRegRun", "fecha_nacimiento": "txtRegFecha", "sexo": "selRegSexo",
-        "correo": "txtRegCorreo", "telefono": "txtRegTelefono", "direccion": "txtRegDireccion", "comuna": "txtRegComuna",
-        "provincia": "txtRegProvincia", "region": "txtRegRegion", "password": "txtRegClave"
+        "correo": "txtRegCorreo", "telefono": "txtRegTelefono", "direccion": "txtRegDireccion", "comuna": "selRegComuna",
+        "provincia": "selRegProvincia", "region": "selRegRegion", "password": "txtRegClave"
     };
 
     function leerRegistro() {
@@ -445,9 +461,9 @@ if (modalIngresar) {
             correo: document.getElementById("txtRegCorreo").value.trim().toLowerCase(),
             telefono: document.getElementById("txtRegTelefono").value.trim(),
             direccion: document.getElementById("txtRegDireccion").value.trim(),
-            comuna: document.getElementById("txtRegComuna").value.trim(),
-            provincia: document.getElementById("txtRegProvincia").value.trim(),
-            region: document.getElementById("txtRegRegion").value.trim(),
+            comuna: document.getElementById("selRegComuna").value,
+            provincia: document.getElementById("selRegProvincia").value,
+            region: document.getElementById("selRegRegion").value,
             password: document.getElementById("txtRegClave").value,
             promociones: document.getElementById("chkPromociones").checked
         };
@@ -474,7 +490,6 @@ if (modalIngresar) {
             pedirCodigo(datos.correo, "", "");
             return;
         }
-        // En los errores se conserva lo escrito
         if (respuesta.status === 409) {
             marcarCampo(document.getElementById("txtRegCorreo"), "Puede que ya exista una cuenta con este correo.");
             marcarCampo(document.getElementById("txtRegRun"), "Puede que ya exista una cuenta con este RUN.");
@@ -501,7 +516,7 @@ if (modalIngresar) {
             mostrarMsg("msgRegistro", "warning", "Enviaste demasiadas solicitudes. Espera un minuto e intenta de nuevo.");
             return;
         }
-        mostrarMsg("msgRegistro", "danger", "El registro no está disponible en este momento. Tus datos se conservan, intenta de nuevo en unos minutos.");
+        mostrarMsg("msgRegistro", "danger", "El registro no está disponible en este momento.");
     });
 
     // ---- Verificar el correo (F03) ----
